@@ -1157,7 +1157,7 @@ const printSelections={}; // userId -> [{file,url}] prints escolhidos aguardando
 const MAX_PRINTS=20;
 let pendingPhoto = null; // {base64, mimeType, previewUrl, thumb, mode} — foto pertence ao modo em que foi anexada
 let coachNotice = '';
-const EQUIPMENT_PROMPT = '📷 Foto do equipamento — analise com critério antes de concluir: descreva o que se vê (banco, rolos, cabos, pegadas), compare máquinas parecidas, declare sua confiança e só afirme se tiver certeza. Se houver dúvida, diga as possibilidades e o que conferir. Com certeza, explique a execução passo a passo e mostre o vídeo da minha ficha se corresponder.';
+const EQUIPMENT_PROMPT = '📷 Foto do equipamento — analise com critério antes de concluir: descreva o que se vê (banco, rolos, cabos, pegadas), leia qualquer adesivo/nome/marca visível na máquina, compare máquinas parecidas, declare sua confiança e só afirme se tiver certeza. Se houver dúvida, diga as possibilidades e o que conferir. Com certeza, explique a execução passo a passo e mostre o vídeo da minha ficha se corresponder.';
 const MEAL_PROMPT = '📷 Foto da minha refeição — analise item a item: calorias e macros de cada item, total e encaixe nas minhas metas.';
 const LEGACY_PROMPTS = [
   '📷 Foto do equipamento — identifique a máquina, explique a execução passo a passo e mostre o vídeo da minha ficha se corresponder.',
@@ -1288,6 +1288,22 @@ function renderChat(){
     el.appendChild(del);
     box.appendChild(el);
   });
+  // v30: resposta do Personal com confiança média/baixa ganha botão rápido
+  // para tirar outra foto já no modo Personal (fechar a identificação).
+  if(coach.mode==='personal' && msgs.length && !(pendingPhoto && pendingPhoto.mode==='personal')){
+    const last = msgs[msgs.length-1];
+    if(last.role==='assistant' && /confian[çc]a\s+(m[ée]dia|baixa)|n[ãa]o tenho certeza|duas possibilidades/i.test(last.content||'')){
+      const again = document.createElement('button');
+      again.type='button'; again.className='coach-cta chat-again-photo';
+      again.textContent='📷 Tirar outra foto da máquina';
+      again.addEventListener('click', () => {
+        setCoachMode('personal');
+        const inp = chatEl('equipmentPhotoInput') || chatEl('chatPhotoInput');
+        if(inp) inp.click();
+      });
+      box.appendChild(again);
+    }
+  }
   const quick = chatEl('chatQuick');
   if(quick){
     // v29: sugestões só em conversa vazia e sem foto pendente. Ao enviar
@@ -1359,7 +1375,14 @@ async function attachPhoto(file, mode){
   if(!file) return;
   const targetMode = mode==='personal' ? 'personal' : 'nutri';
   try{
-    const photo = await compressPhoto(file);
+    // v30: foto de equipamento em resolução maior (detalhe decide a máquina);
+    // se estourar o limite do Worker, recomprime menor. Refeição mantém o padrão.
+    let photo = targetMode==='personal'
+      ? await compressPhoto(file,{maxDim:1600,quality:0.88})
+      : await compressPhoto(file);
+    if(targetMode==='personal' && photo.base64.length>4000000){
+      photo = await compressPhoto(file,{maxDim:1280,quality:0.8});
+    }
     photo.mode = targetMode;
     pendingPhoto = photo;
     ensureCoach().mode = targetMode; saveState();
@@ -2098,18 +2121,18 @@ wireAuth();
 if(!handleInviteFromUrl()) enterApp();
 window.addEventListener('hashchange',()=>{ handleInviteFromUrl(); });
 
-const APP_VERSION='v29 BemVivIA';
+const APP_VERSION='v30 BemVivIA';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v29')) return;
+    if(sessionStorage.getItem('sw-reloaded-v30')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v29','1');
+    sessionStorage.setItem('sw-reloaded-v30','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=29',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=30',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
