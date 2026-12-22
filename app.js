@@ -836,6 +836,8 @@ function coachGreeting(){
   };
 }
 const printProposals={}; // userId -> {plan} | {error} | {loading:true} (declarado antes do init: renderProfile usa no primeiro enterApp)
+const printSelections={}; // userId -> [{file,url}] prints escolhidos aguardando envio (v24, até 20)
+const MAX_PRINTS=20;
 let pendingPhoto = null; // {base64, mimeType, previewUrl, thumb, mode} — foto pertence ao modo em que foi anexada
 let coachNotice = '';
 const EQUIPMENT_PROMPT = '📷 Foto do equipamento — identifique a máquina, explique a execução passo a passo e mostre o vídeo da minha ficha se corresponder.';
@@ -1002,7 +1004,8 @@ function showTyping(){
   box.appendChild(el); scrollChat();
   return el;
 }
-async function compressPhoto(file){
+async function compressPhoto(file,opts){
+  const maxDim=(opts&&opts.maxDim)||1024, quality=(opts&&opts.quality)||0.82;
   const bitmap = await createImageBitmap(file).catch(() => null);
   let w, h, draw;
   if(bitmap){ w = bitmap.width; h = bitmap.height; draw = ctx => ctx.drawImage(bitmap, 0, 0, w, h); }
@@ -1012,12 +1015,12 @@ async function compressPhoto(file){
     w = img.naturalWidth; h = img.naturalHeight;
     draw = ctx => { ctx.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url); };
   }
-  const scale = Math.min(1, 1024 / Math.max(w, h));
+  const scale = Math.min(1, maxDim / Math.max(w, h));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
   const ctx = canvas.getContext('2d');
   ctx.save(); ctx.scale(scale, scale); draw(ctx); ctx.restore();
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+  const dataUrl = canvas.toDataURL('image/jpeg', quality);
   const thumbCanvas = document.createElement('canvas');
   const tScale = Math.min(1, 320 / Math.max(canvas.width, canvas.height));
   thumbCanvas.width = Math.round(canvas.width * tScale);
@@ -1311,8 +1314,8 @@ function renderProfile(){
     '<button type="button" id="changePassBtn">'+(u.mustChangePassword?'Trocar senha inicial agora':'Trocar senha')+'</button>'+
     '<button type="button" id="logoutBtn" class="danger">Sair</button></div>'+
     '<div class="print-box"><h3>📷 Tem print do seu treino atual?</h3>'+
-    '<p class="muted">Envie o print/foto da sua ficha que o Personal IA lê, adapta ao seu foco e monta uma proposta. Você confere e só aplica se aprovar — cada exercício entra com o vídeo da biblioteca.</p>'+
-    '<label class="file-label print-label">Enviar print do treino<input type="file" accept="image/*" data-print-file="'+u.id+'" hidden></label>'+
+    '<p class="muted">Selecione até 20 prints/fotos da sua ficha de uma vez (pode ir adicionando). O Personal IA lê todos juntos, adapta ao seu foco e monta uma proposta. Você confere e só aplica se aprovar — cada exercício entra com o vídeo da biblioteca.</p>'+
+    '<label class="file-label print-label">Selecionar prints do treino (até 20)<input type="file" accept="image/*" multiple data-print-file="'+u.id+'" hidden></label>'+
     (activeCustomPlan()?'<button type="button" class="btn-ghost" data-print-remove="'+u.id+'">Remover ficha do print (voltar ao plano por objetivo)</button>':'')+
     '<div data-print-area="'+u.id+'">'+printProposalHtml(u.id)+'</div></div>'+
     '<p class="muted" style="font-size:.85rem">Conta e dados ficam neste aparelho/navegador. Outro celular = outra cópia (sem sincronização nesta fase de teste).</p>';
@@ -1356,8 +1359,8 @@ function renderAdmin(){
       '<label>Nova senha inicial (deixe vazio para manter)<input type="text" data-admin-pass="'+u.id+'" placeholder="mín. 6 caracteres" autocomplete="off"></label>'+
       (u.role!=='admin' ? '<div class="print-box"><h3>📷 Print do treino de '+esc(String(u.displayName).split(' ')[0])+'</h3>'+
       '<p class="muted">Plano atual: '+esc(planSummary(u))+'</p>'+
-      '<p class="muted">Quando ela/ele mandar o print da ficha atual, envie aqui: o Personal IA lê, adapta ao foco cadastrado e mostra a proposta para você aprovar. Depois de aplicar, gere um novo link de convite para a ficha chegar no celular dela/dele.</p>'+
-      '<label class="file-label print-label">Enviar print do treino<input type="file" accept="image/*" data-print-file="'+u.id+'" hidden></label>'+
+      '<p class="muted">Quando ela/ele mandar os prints da ficha atual, selecione até 20 de uma vez aqui: o Personal IA lê todos juntos, adapta ao foco cadastrado e mostra a proposta para você aprovar. Depois de aplicar, gere um novo link de convite para a ficha chegar no celular dela/dele.</p>'+
+      '<label class="file-label print-label">Selecionar prints do treino (até 20)<input type="file" accept="image/*" multiple data-print-file="'+u.id+'" hidden></label>'+
       (u.customPlan?'<button type="button" class="btn-ghost" data-print-remove="'+u.id+'">Remover ficha do print</button>':'')+
       '<div data-print-area="'+u.id+'">'+printProposalHtml(u.id)+'</div></div>' : '')+
       '<div class="quick"><button type="button" data-admin-save="'+u.id+'">Salvar</button>'+
@@ -1528,11 +1531,19 @@ function wireAuth(){
    devolve JSON, o app valida cada exercício contra a biblioteca de vídeos,
    mostra a proposta e SÓ aplica após aprovação. Aplicada na gestão, a ficha
    entra no próximo link de convite para chegar no celular do amigo. */
+function printSelectionHtml(userId){
+  const sel=printSelections[userId]||[];
+  if(!sel.length) return '';
+  return '<div class="print-selection"><p class="muted" aria-live="polite"><strong>'+sel.length+'/'+MAX_PRINTS+'</strong> print'+(sel.length>1?'s':'')+' selecionado'+(sel.length>1?'s':'')+' — confira a prévia e toque em ler. Dá para selecionar mais (até '+MAX_PRINTS+') ou remover algum.</p>'+
+    '<div class="print-thumbs">'+sel.map((it,i)=>'<figure><img src="'+it.url+'" alt="Print '+(i+1)+'"><figcaption>'+(i+1)+'</figcaption><button type="button" class="print-thumb-remove" data-print-sel-remove="'+userId+'" data-print-sel-index="'+i+'" aria-label="Remover print '+(i+1)+'">×</button></figure>').join('')+'</div>'+
+    '<div class="quick"><button type="button" data-print-send="'+userId+'">📷 Ler '+sel.length+' print'+(sel.length>1?'s':'')+' e montar proposta</button>'+
+    '<button type="button" class="btn-ghost" data-print-sel-clear="'+userId+'">Limpar seleção</button></div></div>';
+}
 function printProposalHtml(userId){
   const prop=printProposals[userId];
-  if(!prop) return '';
-  if(prop.loading) return '<p class="muted" aria-live="polite">⏳ Lendo o print e montando a ficha adaptada…</p>';
-  if(prop.error) return '<p class="auth-msg" aria-live="polite">'+esc(prop.error)+'</p>';
+  if(!prop) return printSelectionHtml(userId);
+  if(prop.loading) return '<p class="muted" aria-live="polite">⏳ Lendo '+(prop.count>1?prop.count+' prints':'o print')+' e montando a ficha adaptada… pode demorar um pouco com muitos prints.</p>';
+  if(prop.error) return '<p class="auth-msg" aria-live="polite">'+esc(prop.error)+'</p>'+printSelectionHtml(userId);
   if(prop.applied) return '<p class="auth-msg ok" aria-live="polite">'+esc(prop.applied)+'</p>';
   const plan=prop.plan; if(!plan) return '';
   return '<div class="print-proposal"><h4>Proposta: '+esc(plan.title)+'</h4>'+
@@ -1549,7 +1560,22 @@ function refreshPrintAreas(userId){
   document.querySelectorAll('[data-print-area="'+userId+'"]').forEach(el=>{ el.innerHTML=printProposalHtml(userId); });
   document.querySelectorAll('[data-print-area="'+userId+'"]').forEach(el=>wirePrintProposalButtons(el));
 }
+function clearPrintSelection(userId){
+  (printSelections[userId]||[]).forEach(it=>{ try{ URL.revokeObjectURL(it.url); }catch(e){} });
+  delete printSelections[userId];
+}
 function wirePrintProposalButtons(root){
+  root.querySelectorAll('[data-print-send]').forEach(b=>b.addEventListener('click',()=>handlePrintFiles(b.dataset.printSend)));
+  root.querySelectorAll('[data-print-sel-clear]').forEach(b=>b.addEventListener('click',()=>{
+    clearPrintSelection(b.dataset.printSelClear); refreshPrintAreas(b.dataset.printSelClear);
+  }));
+  root.querySelectorAll('[data-print-sel-remove]').forEach(b=>b.addEventListener('click',()=>{
+    const sel=printSelections[b.dataset.printSelRemove]||[];
+    const removed=sel.splice(Number(b.dataset.printSelIndex),1)[0];
+    if(removed){ try{ URL.revokeObjectURL(removed.url); }catch(e){} }
+    if(!sel.length) delete printSelections[b.dataset.printSelRemove];
+    refreshPrintAreas(b.dataset.printSelRemove);
+  }));
   root.querySelectorAll('[data-print-approve]').forEach(b=>b.addEventListener('click',()=>applyPrintProposal(b.dataset.printApprove)));
   root.querySelectorAll('[data-print-discard]').forEach(b=>b.addEventListener('click',()=>{
     delete printProposals[b.dataset.printDiscard]; refreshPrintAreas(b.dataset.printDiscard);
@@ -1559,8 +1585,8 @@ function wirePrintAreas(root){
   if(!root) return;
   root.querySelectorAll('[data-print-file]').forEach(inp=>{
     inp.addEventListener('change',()=>{
-      const file=inp.files[0]; inp.value='';
-      if(file) handlePrintFile(file,inp.dataset.printFile);
+      const files=Array.from(inp.files||[]); inp.value='';
+      if(files.length) addPrintFiles(files,inp.dataset.printFile);
     });
   });
   root.querySelectorAll('[data-print-remove]').forEach(b=>b.addEventListener('click',()=>{
@@ -1576,38 +1602,57 @@ function wirePrintAreas(root){
 function parsePrintReply(reply){
   const text=String(reply||'').replace(/```(?:json)?/gi,'').trim();
   const start=text.indexOf('{'), end=text.lastIndexOf('}');
-  if(start<0||end<=start) throw new Error('A IA não devolveu a ficha em formato válido. Tente um print mais legível.');
+  if(start<0||end<=start) throw new Error('A IA não devolveu a ficha em formato válido. Tente prints mais legíveis.');
   let raw;
   try{ raw=JSON.parse(text.slice(start,end+1)); }
-  catch(e){ throw new Error('A IA devolveu a ficha quebrada. Tente enviar o print de novo.'); }
+  catch(e){ throw new Error('A IA devolveu a ficha quebrada. Tente enviar os prints de novo.'); }
   const plan=sanitizeCustomPlan(raw);
-  if(!plan) throw new Error('Não reconheci exercícios da biblioteca nesse print. Confira se o print mostra os nomes dos exercícios e tente de novo.');
+  if(!plan) throw new Error('Não reconheci exercícios da biblioteca nesses prints. Confira se os prints mostram os nomes dos exercícios e tente de novo.');
   return plan;
 }
-async function handlePrintFile(file,userId){
+function addPrintFiles(files,userId){
+  const images=files.filter(f=>!f.type||f.type.indexOf('image/')===0);
+  if(!images.length){ printProposals[userId]={error:'Selecione imagens dos prints do treino.'}; refreshPrintAreas(userId); return; }
+  const sel=printSelections[userId]||(printSelections[userId]=[]);
+  const room=MAX_PRINTS-sel.length;
+  if(room<=0){ printProposals[userId]={error:'Limite de '+MAX_PRINTS+' prints atingido. Remova algum ou limpe a seleção para trocar.'}; refreshPrintAreas(userId); return; }
+  images.slice(0,room).forEach(f=>sel.push({file:f,url:URL.createObjectURL(f)}));
+  delete printProposals[userId];
+  refreshPrintAreas(userId);
+  if(images.length>room) alert('Só cabem '+MAX_PRINTS+' prints por envio: entraram os primeiros '+room+' desta seleção ('+sel.length+'/'+MAX_PRINTS+' no total).');
+}
+async function handlePrintFiles(userId){
   const target=auth.users.find(u=>u.id===userId);
   if(!target) return;
-  if(!target.profile){ printProposals[userId]={error:'Cadastre idade, altura, peso e foco de '+target.displayName+' antes de enviar o print.'}; refreshPrintAreas(userId); return; }
-  printProposals[userId]={loading:true}; refreshPrintAreas(userId);
+  const sel=(printSelections[userId]||[]).slice(0,MAX_PRINTS);
+  if(!sel.length) return;
+  if(!target.profile){ printProposals[userId]={error:'Cadastre idade, altura, peso e foco de '+target.displayName+' antes de enviar os prints.'}; refreshPrintAreas(userId); return; }
+  printProposals[userId]={loading:true,count:sel.length}; refreshPrintAreas(userId);
   try{
-    const photo=await compressPhoto(file);
+    const photos=[];
+    for(const it of sel){
+      photos.push(await compressPhoto(it.file,{maxDim:1024,quality:sel.length>10?0.75:0.82}));
+    }
     const ids=Object.keys(EXERCISE_CATALOG).join(', ');
-    const prompt='Este é o print da ficha de treino atual de '+target.displayName+
+    const prompt='Estes são '+sel.length+' print(s) da ficha de treino atual de '+target.displayName+
       ' (foco: '+(GOAL_LABELS[target.profile.goal]||target.profile.goal)+', nível '+(LEVEL_LABELS[target.profile.level]||target.profile.level)+
-      ', '+target.profile.frequency+'x/semana). Leia os exercícios do print, preserve a divisão de dias e adapte séries, repetições, descanso e cardio ao foco dela/dele, incrementando onde fizer sentido. '+
+      ', '+target.profile.frequency+'x/semana), na ordem enviada. Leia TODOS os prints juntos como partes da mesma ficha: junte os dias/exercícios, sem duplicar exercício ou dia repetido entre prints, preserve a divisão de dias e adapte séries, repetições, descanso e cardio ao foco dela/dele, incrementando onde fizer sentido. '+
       'Use SOMENTE estes ids de exercício da biblioteca do app: '+ids+', esteira-inclinada (só cardio, não liste como exercício). '+
       'Exercício do print sem id correspondente: escolha o equivalente mais próximo da lista e explique em note ("adaptado de ..."). '+
       'Responda SOMENTE com JSON válido, sem texto fora dele, neste formato: {"title":"...","summary":"...","cardioMinutes":20,"days":[{"title":"...","focus":"...","exercises":[{"id":"supino-reto","sets":3,"reps":"10-12","rest":75,"note":""}]}]}';
     const res=await fetch(COACH_API_URL,{
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({mode:'personal',task:'workout-print',profile:coachProfilePayload(target),
-        messages:[{role:'user',content:prompt}],imageBase64:photo.base64,imageMimeType:photo.mimeType})
+        messages:[{role:'user',content:prompt}],
+        images:photos.map(p=>({base64:p.base64,mimeType:p.mimeType})),
+        imageBase64:photos[0].base64,imageMimeType:photos[0].mimeType})
     });
     const data=await res.json().catch(()=>({}));
-    if(!res.ok||!data.reply) throw new Error('O servidor da IA não respondeu agora ('+res.status+'). Tente de novo em instantes.');
+    if(!res.ok||!data.reply) throw new Error(data.error||('O servidor da IA não respondeu agora ('+res.status+'). Tente de novo em instantes.'));
     printProposals[userId]={plan:parsePrintReply(data.reply)};
+    clearPrintSelection(userId);
   }catch(err){
-    printProposals[userId]={error:err.message||'Não consegui ler esse print. Tente outra imagem.'};
+    printProposals[userId]={error:err.message||'Não consegui ler esses prints. Tente outras imagens.'};
   }
   refreshPrintAreas(userId);
 }
@@ -1636,18 +1681,18 @@ wireAuth();
 enterApp();
 handleInviteFromUrl();
 
-const APP_VERSION='v23 BemVivIA';
+const APP_VERSION='v24 BemVivIA';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v23')) return;
+    if(sessionStorage.getItem('sw-reloaded-v24')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v23','1');
+    sessionStorage.setItem('sw-reloaded-v24','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=22',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=24',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{

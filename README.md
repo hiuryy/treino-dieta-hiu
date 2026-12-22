@@ -114,3 +114,10 @@ Ao mudar arquivos, suba o número da versão do cache em `sw.js` (`treino-dieta-
 
 - O app foi renomeado de BoraTreInAr para **BemVivIA** (bem-viver + **IA** em destaque): título da página, manifest (`name`/`short_name`), cabeçalho, login/gestão, convite e textos/prompts do Coach. O ícone **B** com selo **IA** foi mantido.
 - URL e repositório **não mudaram** (`hiuryy/treino-dieta-hiu`, https://hiuryy.github.io/treino-dieta-hiu/); contas, dados locais, convites `TREINO1.`/`TREINO2.` e chaves internas de `localStorage` continuam válidos. O Worker continua `treino-hiu-coach` (só os prompts mudaram de nome).
+
+## v24 — até 20 prints do treino de uma vez
+
+- O envio do print (Perfil e Gestão) agora aceita **seleção múltipla de até 20 imagens** de uma vez — e dá para ir adicionando mais até fechar 20. Antes era 1 imagem por envio.
+- Ao selecionar, o app mostra **prévia em miniaturas com contagem (ex.: 19/20)**, permite remover prints individuais ou limpar a seleção, e só envia ao tocar em “Ler N prints e montar proposta”.
+- Cada print é comprimido no aparelho (máx. 1024px, JPEG) e todos vão juntos ao backend (`images: [...]`, mantendo `imageBase64` da primeira por compatibilidade). O Worker aceita até 20 imagens, valida tamanho por imagem e total, e o prompt manda ler todos como partes da mesma ficha, sem duplicar dias/exercícios repetidos.
+- A proposta continua precisando de **aprovação** antes de aplicar. Requer republicar o Worker (`backend/worker.js`) para a leitura conjunta funcionar; sem isso, só o primeiro print é lido.
