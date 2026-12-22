@@ -301,6 +301,31 @@ if(window.matchMedia('(display-mode: standalone)').matches){ $('#installStatus')
 function renderAll(){ renderWorkout(); renderDiet(); renderWeights(); }
 renderAll();
 
+const APP_VERSION='v4 \u00b7 aquecimento + cardio';
 if('serviceWorker' in navigator){
-  window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
+  let refreshing=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(refreshing) return;
+    if(sessionStorage.getItem('sw-reloaded-v4')) return;
+    refreshing=true;
+    sessionStorage.setItem('sw-reloaded-v4','1');
+    window.location.reload();
+  });
+  window.addEventListener('load',()=>{
+    navigator.serviceWorker.register('sw.js?v=4',{updateViaCache:'none'})
+      .then(reg=>{
+        reg.update().catch(()=>{});
+        reg.addEventListener('updatefound',()=>{
+          const nw=reg.installing;
+          if(!nw) return;
+          nw.addEventListener('statechange',()=>{
+            if(nw.state==='installed' && navigator.serviceWorker.controller){
+              nw.postMessage('SKIP_WAITING');
+            }
+          });
+        });
+        setInterval(()=>reg.update().catch(()=>{}), 60*60*1000);
+      })
+      .catch(()=>{});
+  });
 }

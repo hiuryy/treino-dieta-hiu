@@ -1,6 +1,6 @@
 'use strict';
-/* Service worker: cache offline do app shell (sem rede externa). */
-const CACHE = 'treino-dieta-hiu-v3';
+/* Service worker v4: atualizacao agressiva. Shell network-first (cache so offline), videos cache-first. */
+const CACHE = 'treino-dieta-hiu-v4';
 const SHELL = [
   './',
   'index.html',
@@ -39,8 +39,12 @@ const VIDEOS = [
 ];
 
 self.addEventListener('install', event => {
+  self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE).then(cache => cache.addAll(SHELL).then(() => Promise.allSettled(VIDEOS.map(v => cache.add(v))))).then(() => self.skipWaiting())
+    caches.open(CACHE).then(cache =>
+      Promise.allSettled(SHELL.map(u => cache.add(new Request(u, { cache: 'reload' }))))
+        .then(() => Promise.allSettled(VIDEOS.map(v => cache.add(v))))
+    )
   );
 });
 
@@ -52,25 +56,38 @@ self.addEventListener('activate', event => {
   );
 });
 
+self.addEventListener('message', event => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
+});
+
+const SHELL_RE = /(\/|index\.html|app\.js|style\.css|manifest\.webmanifest)$/;
+
 self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (request.mode === 'navigate') {
+  const isShell = request.mode === 'navigate' || SHELL_RE.test(url.pathname);
+  if (isShell) {
+    // Network-first: sempre busca a versao nova; cache apenas como fallback offline.
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE).then(cache => cache.put('index.html', copy));
+          if (response && response.ok) {
+            const copy = response.clone();
+            const key = request.mode === 'navigate' ? 'index.html' : request;
+            caches.open(CACHE).then(cache => cache.put(key, copy));
+          }
           return response;
         })
-        .catch(() => caches.match('index.html'))
+        .catch(() => caches.match(request, { ignoreSearch: true })
+          .then(cached => cached || caches.match('index.html')))
     );
     return;
   }
 
+  // Videos e icones: cache-first (offline na academia), atualiza em segundo plano.
   event.respondWith(
     caches.match(request, { ignoreSearch: true }).then(cached => {
       const network = fetch(request).then(response => {
