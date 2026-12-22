@@ -78,12 +78,19 @@ function inviteCodeFor(user){
   return 'TREINO2.' + btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
 function parseInvite(code){
-  const m = String(code||'').match(/TREINO[12]\.[A-Za-z0-9_-]+/);
+  // Aceita o código puro ou o link inteiro colado, mesmo com quebras de linha/espaços
+  // (WhatsApp às vezes quebra a mensagem) e com ou sem padding base64: a gestão gera
+  // sem os '=' do fim e navegadores/WebViews estritos recusam atob() sem padding —
+  // foi assim que o link do João Santiago caiu na tela "Primeiro acesso do Hiury".
+  const compact = String(code||'').replace(/\s+/g,'');
+  const m = compact.match(/TREINO[12]\.([A-Za-z0-9_-]+={0,2})/);
   if(!m) throw new Error('Convite inválido. Confira se o link foi copiado inteiro.');
-  const clean = m[0];
-  const b64 = clean.slice(8).replace(/-/g,'+').replace(/_/g,'/');
-  const payload = JSON.parse(decodeURIComponent(escape(atob(b64))));
-  if(!payload.username || !payload.salt || !payload.hash) throw new Error('Convite incompleto.');
+  let b64 = m[1].replace(/-/g,'+').replace(/_/g,'/').replace(/=+$/,'');
+  while(b64.length % 4) b64 += '=';
+  let payload;
+  try{ payload = JSON.parse(decodeURIComponent(escape(atob(b64)))); }
+  catch(e){ throw new Error('Convite inválido ou cortado. Peça um link novo ao Hiury.'); }
+  if(!payload.username || !payload.salt || !payload.hash) throw new Error('Convite incompleto. Peça um link novo ao Hiury.');
   return payload;
 }
 function inviteLinkFor(user){
@@ -119,13 +126,21 @@ function importInvite(payload){
   const customPlan=hasCustomPlan ? sanitizeCustomPlan(payload.customPlan) : undefined;
   const existing=auth.users.find(u=>u.username===username);
   if(existing){
-    // Já existe neste aparelho: atualiza nome/perfil/metas/ficha definidos pelo Hiury,
-    // mas preserva a senha atual (o amigo pode já ter trocado) e os registros.
+    // Já existe neste aparelho: atualiza nome/perfil/metas/ficha definidos pelo Hiury
+    // e preserva os registros. A senha atual é preservada (o amigo pode já ter trocado),
+    // EXCETO se a conta estiver como admin: convite nunca é de admin, então admin com o
+    // login do convidado só acontece quando o link falhou e a pessoa recriou a conta na
+    // tela "Primeiro acesso do Hiury" — nesse caso vale a senha inicial do convite.
+    const recreatedAsAdmin = isAdminUser(existing);
     if(payload.displayName) existing.displayName=String(payload.displayName).slice(0,60);
     if(profile){ existing.profile=profile; existing.goals=goals; }
     if(hasCustomPlan){ existing.customPlan=customPlan; writeCustomPlanToStore(existing,customPlan); }
+    if(recreatedAsAdmin){
+      existing.role='user'; delete existing.isAdmin;
+      existing.salt=payload.salt; existing.hash=payload.hash; existing.mustChangePassword=true;
+    }
     saveAuth();
-    return { user:existing, created:false };
+    return { user:existing, created:false, resetToInvite:recreatedAsAdmin };
   }
   const user={ id:newId(), displayName:String(payload.displayName||username).slice(0,60), username,
     role:'user', active:true, salt:payload.salt, hash:payload.hash, profile, goals,
@@ -1229,6 +1244,7 @@ function enterApp(){
 }
 function logout(){
   clearPendingPhoto();
+  clearInviteLogin();
   passwordPromptDeferred=false;
   auth.sessionUserId=null; saveAuth();
   state=ensureQueue({sets:{},days:{},weights:[]});
@@ -1254,25 +1270,93 @@ function prefillOnboarding(){
   set('#obWeight',p.weightKg); set('#obSex',p.sex||'m'); set('#obGoal',p.goal||'recomposicao');
   set('#obLevel',p.level||'iniciante'); set('#obFreq',p.frequency||4); set('#obInjury',p.injury||'');
 }
-function handleInviteFromUrl(){
-  const m = (location.hash||'').match(/convite=(TREINO[12]\.[A-Za-z0-9_-]+)/) ||
-            (location.search||'').match(/convite=(TREINO[12]\.[A-Za-z0-9_-]+)/);
-  if(!m) return;
+let inviteLoginUsername=null; // login do convidado travado na tela de entrada (anti-autopreenchimento)
+function clearInviteLogin(){
+  inviteLoginUsername=null;
+  const lu=$('#loginUsername'); if(lu) lu.readOnly=false;
+  const title=$('#loginTitle'); if(title) title.textContent='Entrar no BemVivIA';
+  const hint=$('#loginHint'); if(hint){ hint.hidden=true; hint.textContent=''; }
+  const other=$('#loginOtherBtn'); if(other) other.hidden=true;
+  const back=$('#loginBackSessionBtn'); if(back) back.hidden=true;
+}
+function showGuestLogin(user, opts){
+  // Tela de entrada DO CONVIDADO: login criado pelo Hiury já preenchido e travado,
+  // só a senha falta. Nunca mostra o login de outra conta nem pede recadastro.
+  opts=opts||{};
+  const session=currentUser();
+  const otherSession = session && session.id!==user.id ? session : null;
+  const first=String(user.displayName||user.username).split(' ')[0];
+  showAuth('login');
+  inviteLoginUsername=user.username;
+  const title=$('#loginTitle'); if(title) title.textContent='Oi, '+first+'! 👋';
+  const hint=$('#loginHint');
+  if(hint){
+    hint.hidden=false;
+    hint.textContent = opts.created || opts.resetToInvite
+      ? 'Seu acesso já foi criado pelo Hiury e seu plano está pronto. É só digitar a senha inicial que ele te passou.'
+      : 'Seu plano foi atualizado neste aparelho. É só digitar a sua senha para entrar.';
+  }
+  const lu=$('#loginUsername'), lp=$('#loginPassword');
+  const fill=()=>{
+    if(inviteLoginUsername!==user.username) return;
+    if(lu){ lu.value=user.username; lu.readOnly=true; }
+    if(lp && document.activeElement!==lp) lp.value='';
+  };
+  fill();
+  // Autopreenchimento do navegador pode sobrescrever depois do render: reafirma.
+  requestAnimationFrame(fill);
+  setTimeout(()=>{ if(inviteLoginUsername===user.username && lu) lu.value=user.username; },350);
+  const other=$('#loginOtherBtn'); if(other) other.hidden=false;
+  const back=$('#loginBackSessionBtn');
+  if(back){
+    back.hidden=!otherSession;
+    if(otherSession) back.textContent='Voltar para minha conta (@'+otherSession.username+')';
+  }
+  authMsg(otherSession
+    ? 'Você está logado como @'+otherSession.username+' neste aparelho. Para entrar como '+first+', digite a senha dele abaixo — ou volte para a sua conta.'
+    : (opts.created || opts.resetToInvite
+        ? 'Entre com o login @'+user.username+' e a senha inicial que o Hiury te passou.'
+        : 'Entre com o login @'+user.username+' e a sua senha.'), true);
+  if(lp) lp.focus();
+}
+function stripInviteFromUrl(){
   try{
-    const { user } = importInvite(parseInvite(m[1]));
-    try{ history.replaceState(null,'',location.pathname); }catch(e){}
-    if(currentUser()){
-      renderAll();
-      alert('Convite de '+user.displayName+' reconhecido neste aparelho. O plano dele já está cadastrado; para testar como ele, saia da sua conta e entre com o login @'+user.username+'.');
-      return;
+    const params=new URLSearchParams(location.search||'');
+    params.delete('convite');
+    const qs=params.toString();
+    history.replaceState(null,'',location.pathname+(qs?'?'+qs:''));
+  }catch(e){}
+}
+function handleInviteFromUrl(){
+  // Link de convite tem prioridade total na abertura — mesmo com sessão ativa ou
+  // contas já existentes neste aparelho. Retorna true se havia convite na URL.
+  const raw=(location.hash||'')+' '+(location.search||'');
+  if(!/convite=/.test(raw)) return false;
+  const m = raw.match(/convite=(TREINO[12]\.[A-Za-z0-9_-]+={0,2})/);
+  stripInviteFromUrl();
+  if(!m){
+    clearInviteLogin(); showAuth('login');
+    authMsg('Esse link de convite não funcionou (pode ter sido cortado ao copiar). Peça um link novo ao Hiury ou cole o código completo em “Recebi um convite” abaixo.');
+    const det=$('#loginInviteDetails'); if(det) det.open=true;
+    return true;
+  }
+  try{
+    const result=importInvite(parseInvite(m[1]));
+    const user=result.user, session=currentUser();
+    if(session && session.id===user.id){
+      // Já logado como o próprio convidado: plano atualizado, segue no app.
+      clearInviteLogin(); enterApp();
+      alert('Oi, '+String(user.displayName).split(' ')[0]+'! Seu plano foi atualizado pelo link de convite.');
+      return true;
     }
-    showAuth('login');
-    const lu=$('#loginUsername'); if(lu) lu.value=user.username;
-    authMsg('Oi, '+String(user.displayName).split(' ')[0]+'! Seu plano já está pronto. É só entrar com seu login e a senha inicial que o Hiury te passou.',true);
-    const lp=$('#loginPassword'); if(lp) lp.focus();
+    showGuestLogin(user,result);
+    return true;
   }catch(err){
-    showAuth(auth.users.length?'login':'setup');
-    authMsg(err.message||'Convite inválido.');
+    // Convite inválido NUNCA cai na tela "Primeiro acesso do Hiury".
+    clearInviteLogin(); showAuth('login');
+    authMsg((err.message||'Convite inválido.')+' Você também pode colar o código completo em “Recebi um convite” abaixo.');
+    const det=$('#loginInviteDetails'); if(det) det.open=true;
+    return true;
   }
 }
 function readAdminProfile(){
@@ -1435,17 +1519,27 @@ function wireAuth(){
     if(user.active===false){ authMsg('Este usuário foi desativado pelo administrador.'); return; }
     if(!(await verifyPassword(user,$('#loginPassword').value))){ authMsg('Senha incorreta.'); return; }
     passwordPromptDeferred=false;
+    clearInviteLogin();
     auth.sessionUserId=user.id; saveAuth(); enterApp();
   });
+  const loginOther=$('#loginOtherBtn');
+  if(loginOther) loginOther.addEventListener('click',()=>{
+    clearInviteLogin();
+    const lu=$('#loginUsername'), lp=$('#loginPassword');
+    if(lu){ lu.value=''; lu.focus(); }
+    if(lp) lp.value='';
+    authMsg('');
+  });
+  const loginBack=$('#loginBackSessionBtn');
+  if(loginBack) loginBack.addEventListener('click',()=>{ clearInviteLogin(); enterApp(); });
   const invite=$('#inviteForm');
   if(invite) invite.addEventListener('submit',e=>{
     e.preventDefault();
     try{
-      const { user }=importInvite(parseInvite($('#inviteCode').value));
-      showAuth('login');
-      $('#loginUsername').value=user.username;
-      authMsg('Convite aceito, '+String(user.displayName).split(' ')[0]+'! Seu plano já está pronto — entre com a senha inicial que o Hiury te passou.',true);
-      $('#loginPassword').focus();
+      const result=importInvite(parseInvite($('#inviteCode').value));
+      const session=currentUser();
+      if(session && session.id===result.user.id){ clearInviteLogin(); enterApp(); return; }
+      showGuestLogin(result.user,result);
     }catch(err){ authMsg(err.message||'Convite inválido.'); }
   });
   document.querySelectorAll('.invite-request-form').forEach(form=>{
@@ -1479,6 +1573,7 @@ function wireAuth(){
     const u=currentUser();
     logout();
     showAuth('login');
+    clearInviteLogin();
     const lu=$('#loginUsername'); if(lu&&u) lu.value=u.username;
     const lp=$('#loginPassword'); if(lp) lp.focus();
   });
@@ -1689,21 +1784,23 @@ function renderAll(){ GOALS=userGoals(); [renderWorkout,renderDiet,renderWeights
 /* Init por ultimo: todas as const/let do arquivo ja inicializadas (evita TDZ no renderProfile/gestao ao reabrir logado). */
 wireCoach();
 wireAuth();
-enterApp();
-handleInviteFromUrl();
+// Convite primeiro: se a URL traz link de convite, ele manda na abertura
+// (tela do convidado), sem passar pela sessão/setup de outra conta.
+if(!handleInviteFromUrl()) enterApp();
+window.addEventListener('hashchange',()=>{ handleInviteFromUrl(); });
 
-const APP_VERSION='v26 BemVivIA';
+const APP_VERSION='v27 BemVivIA';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v26')) return;
+    if(sessionStorage.getItem('sw-reloaded-v27')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v26','1');
+    sessionStorage.setItem('sw-reloaded-v27','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=26',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=27',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
