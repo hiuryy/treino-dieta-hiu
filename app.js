@@ -1205,6 +1205,8 @@ function parseVideoMarker(content){
   return { clean, videoId };
 }
 let chatBusy = false;
+let chatAbort = null; // AbortController da análise em andamento (cancelar)
+let lastFailedChat = null; // {content, photo, mode} p/ "Tentar de novo" sem perder a foto
 
 function ensureCoach(){
   if(!state.coach || typeof state.coach !== 'object') state.coach = { mode:'nutri', messages:[] };
@@ -1304,6 +1306,18 @@ function renderChat(){
       box.appendChild(again);
     }
   }
+  // v31: erro/timeout/cancelamento ganha "Tentar de novo" reenviando a
+  // mesma foto, sem o aluno precisar anexar tudo outra vez.
+  if(lastFailedChat && lastFailedChat.mode===coach.mode && !chatBusy){
+    const retry = document.createElement('button');
+    retry.type='button'; retry.className='coach-cta chat-retry';
+    retry.textContent='↻ Tentar de novo' + (lastFailedChat.photo ? ' (mesma foto)' : '');
+    retry.addEventListener('click', () => {
+      const f = lastFailedChat; lastFailedChat = null;
+      performChat(f.content, f.photo, f.mode, false);
+    });
+    box.appendChild(retry);
+  }
   const quick = chatEl('chatQuick');
   if(quick){
     // v29: sugestões só em conversa vazia e sem foto pendente. Ao enviar
@@ -1334,11 +1348,28 @@ function pushChat(role, content, thumb, videoId, mode){
   if(coach.messages.length > 80) coach.messages = coach.messages.slice(-80);
   saveState(); renderChat();
 }
-function showTyping(){
+function showTyping(mode, photo){
   const box = chatEl('chatMessages'); if(!box) return null;
   const el = document.createElement('div');
   el.className = 'chat-msg assistant typing'; el.id = 'chatTyping';
-  el.innerHTML = '<i></i><i></i><i></i>';
+  const label = document.createElement('span');
+  label.className = 'typing-label';
+  const base = photo && mode==='personal' ? 'Identificando a máquina…'
+    : photo ? 'Analisando seu prato…' : 'Pensando…';
+  const started = Date.now();
+  const tick = () => {
+    const secs = Math.floor((Date.now() - started) / 1000);
+    label.textContent = base + (secs >= 2 ? ' ' + secs + 's' : '');
+  };
+  tick();
+  const timer = setInterval(tick, 1000);
+  el._stopTimer = () => clearInterval(timer);
+  const dots = document.createElement('span'); dots.className = 'typing-dots';
+  dots.innerHTML = '<i></i><i></i><i></i>';
+  const cancel = document.createElement('button');
+  cancel.type = 'button'; cancel.className = 'chat-cancel'; cancel.textContent = 'Cancelar';
+  cancel.addEventListener('click', () => { if(chatAbort) chatAbort.abort(); });
+  el.appendChild(label); el.appendChild(dots); el.appendChild(cancel);
   box.appendChild(el); scrollChat();
   return el;
 }
@@ -1375,13 +1406,14 @@ async function attachPhoto(file, mode){
   if(!file) return;
   const targetMode = mode==='personal' ? 'personal' : 'nutri';
   try{
-    // v30: foto de equipamento em resolução maior (detalhe decide a máquina);
-    // se estourar o limite do Worker, recomprime menor. Refeição mantém o padrão.
+    // v31: foto de equipamento em 1280px/JPEG 0.8 — equilíbrio entre ler o
+    // adesivo e analisar rápido (1600/0.88 da v30 pesava e atrasava).
+    // Se ainda ficar grande, recomprime menor. Refeição mantém o padrão.
     let photo = targetMode==='personal'
-      ? await compressPhoto(file,{maxDim:1600,quality:0.88})
+      ? await compressPhoto(file,{maxDim:1280,quality:0.8})
       : await compressPhoto(file);
-    if(targetMode==='personal' && photo.base64.length>4000000){
-      photo = await compressPhoto(file,{maxDim:1280,quality:0.8});
+    if(targetMode==='personal' && photo.base64.length>1800000){
+      photo = await compressPhoto(file,{maxDim:1024,quality:0.75});
     }
     photo.mode = targetMode;
     pendingPhoto = photo;
@@ -1406,6 +1438,77 @@ function coachProfilePayload(user){
     plan:(planBadge(u)+': '+userDays(u).map(d=>d.title+' ['+d.exercises.map(e=>e.name).join(', ')+']').join(' → ')+
       '; esteira '+cardioMinutesText(u)+' min no fim de todo treino').slice(0,900) };
 }
+async function performChat(content, photo, mode, appendUser){
+  const coach = ensureCoach();
+  coach.mode = mode; saveState();
+  if(appendUser) pushChat('user', content, photo ? photo.thumb : null, null, mode);
+  chatBusy = true;
+  const sendBtn = chatEl('chatSendBtn'); if(sendBtn) sendBtn.disabled = true;
+  const typing = showTyping(mode, photo);
+  const stopTyping = () => { if(typing){ if(typing._stopTimer) typing._stopTimer(); typing.remove(); } };
+  try{
+    if(!COACH_API_URL){
+      await new Promise(r => setTimeout(r, 700));
+      stopTyping();
+      pushChat('assistant', 'Sua pergunta ficou salva aqui no chat, '+firstName()+'. Falta só conectar o servidor da IA para eu responder direto aqui dentro.', null, null, mode);
+      return;
+    }
+    // v31: foto de equipamento manda só a última mensagem (histórico
+    // inteiro só atrasava a análise); texto mantém contexto curto.
+    const history = (photo && mode==='personal')
+      ? [{ role:'user', content }]
+      : coach.messages.filter(m => m.mode === mode).slice(-12)
+          .map(m => ({ role: m.role, content: m.content }));
+    chatAbort = new AbortController();
+    let timedOut = false;
+    const timeoutMs = photo && mode==='personal' ? 20000 : 35000;
+    const timer = setTimeout(() => { timedOut = true; if(chatAbort) chatAbort.abort(); }, timeoutMs);
+    let res, data;
+    try{
+      res = await fetch(COACH_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: chatAbort.signal,
+        body: JSON.stringify({
+          mode: mode,
+          task: 'chat',
+          profile: coachProfilePayload(),
+          messages: history,
+          imageBase64: photo ? photo.base64 : undefined,
+          imageMimeType: photo ? photo.mimeType : undefined
+        })
+      });
+      data = await res.json().catch(() => ({}));
+    }catch(e){
+      clearTimeout(timer);
+      stopTyping();
+      lastFailedChat = { content, photo, mode };
+      if(e && e.name === 'AbortError'){
+        pushChat('assistant', timedOut
+          ? 'A análise demorou demais e eu interrompi para não te deixar esperando. Sua foto ficou guardada — toca em “Tentar de novo” que eu reenvio a mesma foto.'
+          : 'Análise cancelada. Sua foto ficou guardada — toca em “Tentar de novo” quando quiser.', null, null, mode);
+      }else{
+        pushChat('assistant', 'Sem conexão com o servidor da IA agora. Confira a internet e toca em “Tentar de novo” — sua foto ficou guardada.', null, null, mode);
+      }
+      return;
+    }
+    clearTimeout(timer);
+    stopTyping();
+    if(!res.ok || !data.reply){
+      lastFailedChat = { content, photo, mode };
+      pushChat('assistant', 'Ops, o servidor da IA não respondeu agora (' + res.status + '). Sua foto ficou guardada — toca em “Tentar de novo” que eu reenvio a mesma foto.', null, null, mode);
+      return;
+    }
+    lastFailedChat = null;
+    const parsed = parseVideoMarker(data.reply);
+    pushChat('assistant', parsed.clean, null, parsed.videoId, mode);
+  }finally{
+    chatAbort = null;
+    chatBusy = false;
+    const btn = chatEl('chatSendBtn'); if(btn) btn.disabled = false;
+    renderChat();
+  }
+}
 async function sendChat(){
   if(chatBusy) return;
   const input = chatEl('chatInput');
@@ -1416,55 +1519,14 @@ async function sendChat(){
   // A foto manda no modo: foto anexada na Nutrição NUNCA vai como equipamento
   // e vice-versa. Mensagem sugerida antiga é trocada pela do modo certo.
   const mode = photo ? photo.mode : coach.mode;
-  coach.mode = mode; saveState();
   const content = (!text || isSuggestedPrompt(text))
     ? (photo ? suggestedPromptFor(mode) : text)
     : text;
   if(!content) return;
   input.value = ''; pendingPhoto = null;
   chatEl('chatAttachPreview').hidden = true;
-  pushChat('user', content, photo ? photo.thumb : null, null, mode);
-  chatBusy = true;
-  chatEl('chatSendBtn').disabled = true;
-  const typing = showTyping();
-  try{
-    if(!COACH_API_URL){
-      await new Promise(r => setTimeout(r, 700));
-      if(typing) typing.remove();
-      pushChat('assistant', 'Sua pergunta ficou salva aqui no chat, '+firstName()+'. Falta só conectar o servidor da IA (um passo: publicar o backend e colar a URL dele no app) para eu responder direto aqui dentro, sem WhatsApp. Assim que conectar, é só reenviar.', null, null, mode);
-      return;
-    }
-    const history = coach.messages
-      .filter(m => m.mode === mode)
-      .slice(-20)
-      .map(m => ({ role: m.role, content: m.content }));
-    const res = await fetch(COACH_API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        mode: mode,
-        task: 'chat',
-        profile: coachProfilePayload(),
-        messages: history,
-        imageBase64: photo ? photo.base64 : undefined,
-        imageMimeType: photo ? photo.mimeType : undefined
-      })
-    });
-    const data = await res.json().catch(() => ({}));
-    if(typing) typing.remove();
-    if(!res.ok || !data.reply){
-      pushChat('assistant', 'Ops, o servidor da IA não respondeu agora (' + res.status + '). Sua pergunta ficou salva — tente de novo em instantes.', null, null, mode);
-      return;
-    }
-    const parsed = parseVideoMarker(data.reply);
-    pushChat('assistant', parsed.clean, null, parsed.videoId, mode);
-  }catch(e){
-    if(typing) typing.remove();
-    pushChat('assistant', 'Sem conexão com o servidor da IA agora. Confira a internet e tente de novo — sua pergunta ficou salva aqui.', null, null, mode);
-  }finally{
-    chatBusy = false;
-    const btn = chatEl('chatSendBtn'); if(btn) btn.disabled = false;
-  }
+  lastFailedChat = null;
+  await performChat(content, photo, mode, true);
 }
 function wireCoach(){
   ensureCoach();
@@ -2121,18 +2183,18 @@ wireAuth();
 if(!handleInviteFromUrl()) enterApp();
 window.addEventListener('hashchange',()=>{ handleInviteFromUrl(); });
 
-const APP_VERSION='v30 BemVivIA';
+const APP_VERSION='v31 BemVivIA';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v30')) return;
+    if(sessionStorage.getItem('sw-reloaded-v31')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v30','1');
+    sessionStorage.setItem('sw-reloaded-v31','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=30',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=31',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
