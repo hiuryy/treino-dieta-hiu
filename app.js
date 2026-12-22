@@ -483,7 +483,7 @@ if(window.matchMedia('(display-mode: standalone)').matches){ $('#installStatus')
    backend (Cloudflare Worker em backend/) que guarda a chave da IA no
    servidor — chave NUNCA vai neste arquivo, porque o site e publico.
    Depois do deploy do backend, cole a URL do Worker abaixo. */
-const COACH_API_URL = ''; // ex.: 'https://treino-hiu-coach.SEU-USUARIO.workers.dev'
+const COACH_API_URL = 'https://treino-hiu-coach.liphhh.workers.dev/';
 const COACH_QUICK = {
   nutri: ['Analisar foto do meu prato 📷','O que comer antes do treino?','Como bater 185 g de proteína?','Posso trocar o arroz do almoço?'],
   personal: ['Aparelho ocupado, troco por qual?','Quando aumento a carga?','Senti o ombro no supino, e agora?','Vale treinar hoje cansado?']
@@ -701,18 +701,18 @@ wireCoach();
 function renderAll(){ renderWorkout(); renderDiet(); renderWeights(); }
 renderAll();
 
-const APP_VERSION='v11 premium';
+const APP_VERSION='v12 coach conectado';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v11')) return;
+    if(sessionStorage.getItem('sw-reloaded-v12')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v11','1');
+    sessionStorage.setItem('sw-reloaded-v12','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=11',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=12',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
