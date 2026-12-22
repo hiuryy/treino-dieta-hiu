@@ -122,8 +122,10 @@ function demoSVG(pattern,name){
 const VIDEO_CREDIT = id =>
   id === 'cadeira-extensora'
     ? 'Vídeo incorporado no app. Fonte: Wikimedia Commons, domínio público.'
-    : ['prancha','esteira-inclinada','crucifixo-maquina','terra-romeno'].includes(id)
-      ? 'Vídeo incorporado no app, gerado para esta ficha.'
+    : id === 'esteira-inclinada'
+      ? 'Vídeo real incorporado no app (toca aqui dentro, em loop). Fonte: Mixkit, “People running on treadmills at the gym”, licença gratuita Mixkit Stock Video.'
+      : ['prancha','crucifixo-maquina','terra-romeno'].includes(id)
+        ? 'Vídeo incorporado no app, gerado para esta ficha.'
       : 'Vídeo incorporado no app (toca aqui dentro, em loop). Fonte: biblioteca livre wger.de, autor Goulart, licença CC-BY-SA 4.0.';
 function exerciseVideo(ex){
   return '<figure class="demo"><video class="exercise-video" data-video="'+ex.id+'" muted loop playsinline controls preload="none" aria-label="Vídeo de execução: '+ex.name+'"></video>'+
@@ -476,18 +478,18 @@ if(window.matchMedia('(display-mode: standalone)').matches){ $('#installStatus')
 function renderAll(){ renderWorkout(); renderDiet(); renderWeights(); }
 renderAll();
 
-const APP_VERSION='v7 premium';
+const APP_VERSION='v8 premium';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v7')) return;
+    if(sessionStorage.getItem('sw-reloaded-v8')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v7','1');
+    sessionStorage.setItem('sw-reloaded-v8','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=7',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=8',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
