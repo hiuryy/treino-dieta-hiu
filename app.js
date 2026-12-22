@@ -477,21 +477,242 @@ $('#installBtn').addEventListener('click',async()=>{
 window.addEventListener('appinstalled',()=>{ $('#installStatus').textContent='App instalado. Abra pelo ícone “Treino Hiu” na tela inicial.'; $('#installBtn').hidden=true; });
 if(window.matchMedia('(display-mode: standalone)').matches){ $('#installStatus').textContent='Você já está usando o app instalado, em tela cheia.'; }
 
+
+/* ---------- Coach IA embutido (Nutricionista + Personal) ----------
+   O chat vive dentro do app. Para responder de verdade ele chama um
+   backend (Cloudflare Worker em backend/) que guarda a chave da IA no
+   servidor — chave NUNCA vai neste arquivo, porque o site e publico.
+   Depois do deploy do backend, cole a URL do Worker abaixo. */
+const COACH_API_URL = ''; // ex.: 'https://treino-hiu-coach.SEU-USUARIO.workers.dev'
+const COACH_QUICK = {
+  nutri: ['Analisar foto do meu prato 📷','O que comer antes do treino?','Como bater 185 g de proteína?','Posso trocar o arroz do almoço?'],
+  personal: ['Aparelho ocupado, troco por qual?','Quando aumento a carga?','Senti o ombro no supino, e agora?','Vale treinar hoje cansado?']
+};
+const COACH_GREETING = {
+  nutri: 'Oi, Hiu! Sou sua Nutricionista IA. Pergunte sobre refeições ou mande a foto do prato que eu estimo calorias e macros e encaixo nas suas metas (2.550 kcal · 185 g de proteína).',
+  personal: 'Bora, Hiu! Sou seu Personal IA. Pergunte sobre técnica, carga, troca de exercício ou a fila de treinos (Upper/Lower + esteira 15–20 min no final).'
+};
+let pendingPhoto = null; // {base64, mimeType, previewUrl, thumb}
+let chatBusy = false;
+
+function ensureCoach(){
+  if(!state.coach || typeof state.coach !== 'object') state.coach = { mode:'nutri', messages:[] };
+  if(!['nutri','personal'].includes(state.coach.mode)) state.coach.mode = 'nutri';
+  if(!Array.isArray(state.coach.messages)) state.coach.messages = [];
+  return state.coach;
+}
+function chatEl(id){ return document.getElementById(id); }
+function scrollChat(){ const box = chatEl('chatMessages'); if(box) box.scrollTop = box.scrollHeight; }
+function renderChat(){
+  const coach = ensureCoach();
+  document.querySelectorAll('[data-coach-mode]').forEach(b =>
+    b.classList.toggle('active', b.dataset.coachMode === coach.mode));
+  const box = chatEl('chatMessages'); if(!box) return;
+  box.innerHTML = '';
+  const msgs = coach.messages.filter(m => m.mode === coach.mode);
+  if(!msgs.length){
+    const g = document.createElement('div');
+    g.className = 'chat-msg assistant'; g.textContent = COACH_GREETING[coach.mode];
+    box.appendChild(g);
+  }
+  msgs.forEach(m => {
+    const el = document.createElement('div');
+    el.className = 'chat-msg ' + (m.role === 'user' ? 'user' : 'assistant');
+    if(m.thumb){
+      const img = document.createElement('img');
+      img.src = m.thumb; img.alt = 'Foto da refeição enviada'; img.className = 'chat-thumb';
+      el.appendChild(img);
+    }
+    const span = document.createElement('span'); span.textContent = m.content;
+    el.appendChild(span);
+    box.appendChild(el);
+  });
+  const quick = chatEl('chatQuick');
+  if(quick){
+    quick.innerHTML = '';
+    COACH_QUICK[coach.mode].forEach(q => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = q;
+      b.addEventListener('click', () => {
+        if(q.includes('📷')){ chatEl('chatPhotoInput').click(); return; }
+        chatEl('chatInput').value = q; sendChat();
+      });
+      quick.appendChild(b);
+    });
+  }
+  const status = chatEl('chatStatus');
+  if(status) status.textContent = COACH_API_URL
+    ? 'Chat conectado ao servidor da IA.'
+    : 'Falta conectar o servidor da IA (um passo) para eu responder aqui dentro.';
+  scrollChat();
+}
+function pushChat(role, content, thumb){
+  const coach = ensureCoach();
+  coach.messages.push({ role, content, mode: coach.mode, thumb: thumb || null, at: new Date().toISOString() });
+  if(coach.messages.length > 80) coach.messages = coach.messages.slice(-80);
+  saveState(); renderChat();
+}
+function showTyping(){
+  const box = chatEl('chatMessages'); if(!box) return null;
+  const el = document.createElement('div');
+  el.className = 'chat-msg assistant typing'; el.id = 'chatTyping';
+  el.innerHTML = '<i></i><i></i><i></i>';
+  box.appendChild(el); scrollChat();
+  return el;
+}
+async function compressPhoto(file){
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  let w, h, draw;
+  if(bitmap){ w = bitmap.width; h = bitmap.height; draw = ctx => ctx.drawImage(bitmap, 0, 0, w, h); }
+  else{
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    w = img.naturalWidth; h = img.naturalHeight;
+    draw = ctx => { ctx.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url); };
+  }
+  const scale = Math.min(1, 1024 / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.save(); ctx.scale(scale, scale); draw(ctx); ctx.restore();
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+  const thumbCanvas = document.createElement('canvas');
+  const tScale = Math.min(1, 320 / Math.max(canvas.width, canvas.height));
+  thumbCanvas.width = Math.round(canvas.width * tScale);
+  thumbCanvas.height = Math.round(canvas.height * tScale);
+  thumbCanvas.getContext('2d').drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+  return {
+    base64: dataUrl.split(',')[1],
+    mimeType: 'image/jpeg',
+    previewUrl: dataUrl,
+    thumb: thumbCanvas.toDataURL('image/jpeg', 0.7)
+  };
+}
+async function attachPhoto(file, promptText){
+  if(!file) return;
+  try{
+    pendingPhoto = await compressPhoto(file);
+    chatEl('chatAttachImg').src = pendingPhoto.previewUrl;
+    chatEl('chatAttachPreview').hidden = false;
+    if(promptText) chatEl('chatInput').value = promptText;
+    chatEl('chatInput').focus();
+  }catch(e){
+    pushChat('assistant', 'Não consegui ler essa foto. Tente outra imagem, por favor.');
+  }
+}
+async function sendChat(){
+  if(chatBusy) return;
+  const input = chatEl('chatInput');
+  const text = input.value.trim();
+  if(!text && !pendingPhoto) return;
+  const coach = ensureCoach();
+  const photo = pendingPhoto;
+  const content = text || 'Analise esta foto da minha refeição: estime calorias, proteína, carboidrato e gordura, e diga como encaixa nas minhas metas do dia.';
+  input.value = ''; pendingPhoto = null;
+  chatEl('chatAttachPreview').hidden = true;
+  pushChat('user', content, photo ? photo.thumb : null);
+  chatBusy = true;
+  chatEl('chatSendBtn').disabled = true;
+  const typing = showTyping();
+  try{
+    if(!COACH_API_URL){
+      await new Promise(r => setTimeout(r, 700));
+      if(typing) typing.remove();
+      pushChat('assistant', 'Sua pergunta ficou salva aqui no chat, Hiu. Falta só conectar o servidor da IA (um passo: publicar o backend e colar a URL dele no app) para eu responder direto aqui dentro, sem WhatsApp. Assim que conectar, é só reenviar.');
+      return;
+    }
+    const history = coach.messages
+      .filter(m => m.mode === coach.mode)
+      .slice(-20)
+      .map(m => ({ role: m.role, content: m.content }));
+    const res = await fetch(COACH_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: coach.mode,
+        messages: history,
+        imageBase64: photo ? photo.base64 : undefined,
+        imageMimeType: photo ? photo.mimeType : undefined
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if(typing) typing.remove();
+    if(!res.ok || !data.reply){
+      pushChat('assistant', 'Ops, o servidor da IA não respondeu agora (' + res.status + '). Sua pergunta ficou salva — tente de novo em instantes.');
+      return;
+    }
+    pushChat('assistant', data.reply);
+  }catch(e){
+    if(typing) typing.remove();
+    pushChat('assistant', 'Sem conexão com o servidor da IA agora. Confira a internet e tente de novo — sua pergunta ficou salva aqui.');
+  }finally{
+    chatBusy = false;
+    const btn = chatEl('chatSendBtn'); if(btn) btn.disabled = false;
+  }
+}
+function wireCoach(){
+  ensureCoach();
+  document.querySelectorAll('[data-coach-mode]').forEach(b =>
+    b.addEventListener('click', () => { ensureCoach().mode = b.dataset.coachMode; saveState(); renderChat(); }));
+  const form = chatEl('chatForm');
+  if(form) form.addEventListener('submit', e => { e.preventDefault(); sendChat(); });
+  const input = chatEl('chatInput');
+  if(input) input.addEventListener('keydown', e => {
+    if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); sendChat(); }
+  });
+  const photoBtn = chatEl('chatPhotoBtn'), photoInput = chatEl('chatPhotoInput');
+  if(photoBtn && photoInput){
+    photoBtn.addEventListener('click', () => photoInput.click());
+    photoInput.addEventListener('change', () => {
+      attachPhoto(photoInput.files[0],
+        ensureCoach().mode === 'nutri' ? 'Analise esta foto da minha refeição: estime calorias, proteína, carboidrato e gordura, e diga como encaixa nas minhas metas do dia.' : '');
+      photoInput.value = '';
+    });
+  }
+  const remove = chatEl('chatAttachRemove');
+  if(remove) remove.addEventListener('click', () => {
+    pendingPhoto = null; chatEl('chatAttachPreview').hidden = true;
+  });
+  const clear = chatEl('chatClear');
+  if(clear) clear.addEventListener('click', () => {
+    if(confirm('Limpar o histórico do chat neste aparelho?')){
+      ensureCoach().messages = []; saveState(); renderChat();
+    }
+  });
+  // Botao da aba Dieta: leva ao chat ja com a foto anexada
+  const mealBtn = chatEl('mealPhotoBtn'), mealInput = chatEl('mealPhotoInput');
+  if(mealBtn && mealInput){
+    mealBtn.addEventListener('click', () => mealInput.click());
+    mealInput.addEventListener('change', async () => {
+      const file = mealInput.files[0]; mealInput.value = '';
+      if(!file) return;
+      ensureCoach().mode = 'nutri'; saveState();
+      const navBtn = document.querySelector('[data-tab="coach"]');
+      if(navBtn) navBtn.click();
+      renderChat();
+      await attachPhoto(file, 'Analise esta foto da minha refeição: estime calorias, proteína, carboidrato e gordura, e diga como encaixa nas minhas metas do dia.');
+    });
+  }
+  renderChat();
+}
+wireCoach();
+
+
 function renderAll(){ renderWorkout(); renderDiet(); renderWeights(); }
 renderAll();
 
-const APP_VERSION='v9 premium';
+const APP_VERSION='v11 premium';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v9')) return;
+    if(sessionStorage.getItem('sw-reloaded-v11')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v9','1');
+    sessionStorage.setItem('sw-reloaded-v11','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=10',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=11',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
