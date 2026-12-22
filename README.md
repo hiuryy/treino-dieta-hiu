@@ -128,3 +128,8 @@ Ao mudar arquivos, suba o número da versão do cache em `sw.js` (`treino-dieta-
 - Com confiança MÉDIA/BAIXA, a IA não afirma um nome só: apresenta as duas possibilidades, o detalhe que diferencia e o que conferir/fotografar de outro ângulo; execução só condicional/curta. Vídeo `[[VIDEO:id]]` só com confiança ALTA.
 - Foto no Coach usa temperatura baixa (0,2) no Gemini para reduzir chute; Personal com foto ganha mais tokens de saída. No app, o prompt sugerido da foto pede essa análise e o card orienta fotografar a máquina inteira mostrando banco, rolos e cabos.
 - Requer republicar o Worker (`backend/worker.js`) para a análise criteriosa valer; o app v25 sozinho já manda o pedido reforçado.
+
+## v26 — botão "Quero um convite"
+
+- Tela de entrada (primeiro acesso e login) ganhou **"Quero um convite"**: a pessoa informa nome, e-mail e objetivo, e o app abre o e-mail dela já preenchido para **bemvivia@gmail.com** (assunto "Quero um convite do BemVivIA — [nome]"). Se aprovado, o Hiury gera o link de convite na Gestão e envia para o e-mail informado.
+- Conta **bemvivia@gmail.com** criada em 22/12/2026 para receber as solicitações. Quando o domínio `bemvivia.com.br` estiver pago/configurado, o destino migra para `convites@bemvivia.com.br` (troca de uma linha no `app.js` e nos textos do `index.html`).

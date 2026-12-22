@@ -1448,6 +1448,16 @@ function wireAuth(){
       $('#loginPassword').focus();
     }catch(err){ authMsg(err.message||'Convite inválido.'); }
   });
+  document.querySelectorAll('.invite-request-form').forEach(form=>{
+    form.addEventListener('submit',e=>{
+      e.preventDefault();
+      const nome=form.nome.value.trim(), email=form.email.value.trim(), objetivo=form.objetivo.value;
+      const subject=encodeURIComponent('Quero um convite do BemVivIA — '+nome);
+      const body=encodeURIComponent('Oi! Quero solicitar um convite para testar o BemVivIA.\n\nNome: '+nome+'\nE-mail para receber o convite: '+email+'\nObjetivo: '+objetivo+'\n\nObrigado!');
+      location.href='mailto:bemvivia@gmail.com?subject='+subject+'&body='+body;
+      authMsg('Abrimos seu e-mail com a solicitação pronta para bemvivia@gmail.com — é só enviar. Se aprovado, o convite chega no e-mail que você informou.',true);
+    });
+  });
   const change=$('#changeForm');
   if(change) change.addEventListener('submit',async e=>{
     e.preventDefault();
@@ -1682,18 +1692,18 @@ wireAuth();
 enterApp();
 handleInviteFromUrl();
 
-const APP_VERSION='v25 BemVivIA';
+const APP_VERSION='v26 BemVivIA';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v25')) return;
+    if(sessionStorage.getItem('sw-reloaded-v26')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v25','1');
+    sessionStorage.setItem('sw-reloaded-v26','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=25',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=26',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
