@@ -499,6 +499,7 @@ function ensureCoach(){
   if(!state.coach || typeof state.coach !== 'object') state.coach = { mode:'nutri', messages:[] };
   if(!['nutri','personal'].includes(state.coach.mode)) state.coach.mode = 'nutri';
   if(!Array.isArray(state.coach.messages)) state.coach.messages = [];
+  state.coach.messages.forEach((m,i) => { if(!m.id) m.id = 'm' + i + '-' + (m.at || 'sem-data'); });
   return state.coach;
 }
 function chatEl(id){ return document.getElementById(id); }
@@ -525,6 +526,17 @@ function renderChat(){
     }
     const span = document.createElement('span'); span.textContent = m.content;
     el.appendChild(span);
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'chat-msg-delete';
+    del.textContent = '🗑️'; del.title = 'Apagar esta mensagem';
+    del.setAttribute('aria-label', 'Apagar esta mensagem');
+    del.addEventListener('click', () => {
+      if(!confirm('Apagar esta mensagem?')) return;
+      const c = ensureCoach();
+      c.messages = c.messages.filter(x => x.id !== m.id);
+      saveState(); renderChat();
+    });
+    el.appendChild(del);
     box.appendChild(el);
   });
   const quick = chatEl('chatQuick');
@@ -548,7 +560,7 @@ function renderChat(){
 }
 function pushChat(role, content, thumb){
   const coach = ensureCoach();
-  coach.messages.push({ role, content, mode: coach.mode, thumb: thumb || null, at: new Date().toISOString() });
+  coach.messages.push({ id: 'm' + Date.now() + '-' + Math.random().toString(36).slice(2,8), role, content, mode: coach.mode, thumb: thumb || null, at: new Date().toISOString() });
   if(coach.messages.length > 80) coach.messages = coach.messages.slice(-80);
   saveState(); renderChat();
 }
@@ -607,7 +619,7 @@ async function sendChat(){
   if(!text && !pendingPhoto) return;
   const coach = ensureCoach();
   const photo = pendingPhoto;
-  const content = text || 'Analise esta foto da minha refeição: estime calorias, proteína, carboidrato e gordura, e diga como encaixa nas minhas metas do dia.';
+  const content = text || 'Analise esta foto da minha refeição item a item: liste cada alimento que aparece no prato (e ao lado dele), com porção estimada em gramas ou unidade caseira, calorias e proteína/carboidrato/gordura de cada item. Depois some o total em faixa, diga a incerteza e como encaixa nas minhas metas do dia.';
   input.value = ''; pendingPhoto = null;
   chatEl('chatAttachPreview').hidden = true;
   pushChat('user', content, photo ? photo.thumb : null);
@@ -665,7 +677,7 @@ function wireCoach(){
     photoBtn.addEventListener('click', () => photoInput.click());
     photoInput.addEventListener('change', () => {
       attachPhoto(photoInput.files[0],
-        ensureCoach().mode === 'nutri' ? 'Analise esta foto da minha refeição: estime calorias, proteína, carboidrato e gordura, e diga como encaixa nas minhas metas do dia.' : '');
+        ensureCoach().mode === 'nutri' ? 'Analise esta foto da minha refeição item a item: liste cada alimento que aparece no prato (e ao lado dele), com porção estimada em gramas ou unidade caseira, calorias e proteína/carboidrato/gordura de cada item. Depois some o total em faixa, diga a incerteza e como encaixa nas minhas metas do dia.' : '');
       photoInput.value = '';
     });
   }
@@ -690,7 +702,7 @@ function wireCoach(){
       const navBtn = document.querySelector('[data-tab="coach"]');
       if(navBtn) navBtn.click();
       renderChat();
-      await attachPhoto(file, 'Analise esta foto da minha refeição: estime calorias, proteína, carboidrato e gordura, e diga como encaixa nas minhas metas do dia.');
+      await attachPhoto(file, 'Analise esta foto da minha refeição item a item: liste cada alimento que aparece no prato (e ao lado dele), com porção estimada em gramas ou unidade caseira, calorias e proteína/carboidrato/gordura de cada item. Depois some o total em faixa, diga a incerteza e como encaixa nas minhas metas do dia.');
     });
   }
   renderChat();
@@ -701,18 +713,18 @@ wireCoach();
 function renderAll(){ renderWorkout(); renderDiet(); renderWeights(); }
 renderAll();
 
-const APP_VERSION='v12 coach conectado';
+const APP_VERSION='v13 apagar mensagem + análise detalhada';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v12')) return;
+    if(sessionStorage.getItem('sw-reloaded-v13')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v12','1');
+    sessionStorage.setItem('sw-reloaded-v13','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=12',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=13',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{

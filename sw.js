@@ -1,6 +1,6 @@
 'use strict';
-/* Service worker v12: atualizacao agressiva. Shell network-first (cache so offline), videos cache-first. */
-const CACHE = 'treino-dieta-hiu-v12';
+/* Service worker v13: atualizacao agressiva. Shell network-first (cache so offline), videos cache-first. */
+const CACHE = 'treino-dieta-hiu-v13';
 const SHELL = [
   './',
   'index.html',
