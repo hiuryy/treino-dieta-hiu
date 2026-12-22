@@ -155,3 +155,11 @@ Pedido do Hiury (22/12/2026): ao criar usuário novo e mudar a meta, a pessoa vi
 - **Troca de foco/nível/frequência** no perfil ou na Gestão regenera a ficha na hora, preservando registros de cargas/peso/dieta e a posição da fila (módulo do novo tamanho). Usuários já criados passam a ver a ficha nova conforme o cadastro, sem perder dados. **Ficha do print aprovado continua mandando** sobre a gerada e nunca é sobrescrita — o app avisa ao salvar.
 - Exercícios fora da biblioteca de vídeos entram só com passo a passo em texto + demonstração animada, identificados como "sem vídeo na biblioteca ainda" — nunca vídeo inventado nem link externo. Todo plano gerado tem maioria de exercícios com vídeo (pior caso testado: 55%).
 - **Coach Personal** recebe a ficha atual do aluno no payload e o prompt do Worker (`backend/worker.js`) descreve a matriz v28 sem presumir Upper/Lower para todo mundo. **Requer republicar o Worker** (colar o `worker.js` integral no editor da Cloudflare e Deploy, sem tocar secret/variáveis) para o prompt novo valer; sem isso, o Worker antigo ignora o campo novo e segue respondendo com a descrição anterior.
+
+## v29 — Coach limpo: sugestões somem ao conversar
+
+Pedido do Hiury (22/12/2026): no Coach (Nutricionista e Personal), as mensagens sugeridas/perguntas rápidas ficavam tampando a visão das mensagens e das respostas da IA, principalmente ao enviar foto do prato ou da máquina. Causa: os chips eram renderizados sempre, abaixo da área de mensagens, ocupando várias linhas e empurrando o compositor em telas pequenas.
+
+- Sugestões só aparecem em **conversa vazia** daquele especialista e **sem foto pendente**. Ao anexar/enviar imagem ou enviar qualquer mensagem, somem e fica só a conversa; ao limpar a conversa, voltam.
+- Vale para Nutricionista e Personal, cada um com seu estado: trocar de especialista continua isolando foto pendente e mensagem sugerida (v18), apagar mensagem (v13) e vídeo incorporado do Personal seguem iguais.
+- Área de mensagens ganhou respiro inferior (`padding-bottom`/`scroll-padding-bottom`) e altura maior (56vh); foto enviada rola para o fim ao carregar, para a última mensagem aparecer inteira.

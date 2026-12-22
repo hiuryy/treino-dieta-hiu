@@ -1252,7 +1252,7 @@ function renderChat(){
     el.className = 'chat-msg ' + (m.role === 'user' ? 'user' : 'assistant');
     if(m.thumb){
       const img = document.createElement('img');
-      img.src = m.thumb; img.alt = m.mode === 'personal' ? 'Foto do equipamento enviada' : 'Foto da refeição enviada'; img.className = 'chat-thumb';
+      img.src = m.thumb; img.alt = m.mode === 'personal' ? 'Foto do equipamento enviada' : 'Foto da refeição enviada'; img.className = 'chat-thumb'; img.addEventListener('load', scrollChat);
       el.appendChild(img);
     }
     const parsed = parseVideoMarker(m.content);
@@ -1290,8 +1290,12 @@ function renderChat(){
   });
   const quick = chatEl('chatQuick');
   if(quick){
+    // v29: sugestões só em conversa vazia e sem foto pendente. Ao enviar
+    // imagem ou mensagem, somem e fica só a conversa (não tampam a resposta).
+    const showQuick = !msgs.length && !(pendingPhoto && pendingPhoto.mode===coach.mode);
+    quick.hidden = !showQuick;
     quick.innerHTML = '';
-    coachQuick()[coach.mode].forEach(q => {
+    if(showQuick) coachQuick()[coach.mode].forEach(q => {
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = q;
       b.addEventListener('click', () => {
@@ -2094,18 +2098,18 @@ wireAuth();
 if(!handleInviteFromUrl()) enterApp();
 window.addEventListener('hashchange',()=>{ handleInviteFromUrl(); });
 
-const APP_VERSION='v28 BemVivIA';
+const APP_VERSION='v29 BemVivIA';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v28')) return;
+    if(sessionStorage.getItem('sw-reloaded-v29')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v28','1');
+    sessionStorage.setItem('sw-reloaded-v29','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=28',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=29',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
