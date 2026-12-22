@@ -18,7 +18,7 @@
 <body>
   <header class="topbar">
     <div class="brand"><span class="brand-mark" aria-hidden="true">H</span><div><p class="eyebrow">Treino Hiu</p><p class="brand-sub">Gaviões · Upper/Lower</p></div></div>
-    <span class="version-pill">v13 · apagar + análise detalhada</span>
+    <span class="version-pill">v14 · foto do equipamento</span>
     <button id="installBtn" class="install" type="button" hidden>Instalar</button>
   </header>
 
@@ -98,12 +98,18 @@
       <div class="coach-hero">
         <p class="hero-kicker">Premium · liberado para você</p>
         <h2>Nutricionista + Personal IA</h2>
-        <p class="muted">Pergunte direto aqui dentro do app — sem sair para o WhatsApp. Mande texto ou foto da refeição para estimar calorias e macros.</p>
+        <p class="muted">Pergunte direto aqui dentro do app — sem sair para o WhatsApp. Mande foto da refeição para estimar calorias e macros, ou foto do equipamento na academia para aprender a executar, com vídeo da sua ficha quando corresponder.</p>
       </div>
       <div class="chat-card">
         <div class="chat-modes" role="tablist" aria-label="Escolher especialista">
           <button type="button" data-coach-mode="nutri" class="active">🥗 Nutricionista</button>
           <button type="button" data-coach-mode="personal">🏋️ Personal</button>
+        </div>
+        <div id="equipmentCard" class="equipment-card" hidden>
+          <strong>🏋️ Máquina nova na academia?</strong>
+          <span>Tire foto do equipamento que eu identifico, explico a execução passo a passo e mostro o vídeo do exercício da sua ficha quando corresponder.</span>
+          <button type="button" id="equipmentPhotoBtn" class="coach-cta" style="border:0;width:100%;cursor:pointer">📷 Foto do equipamento</button>
+          <input type="file" id="equipmentPhotoInput" accept="image/*" capture="environment" hidden>
         </div>
         <div id="chatMessages" class="chat-messages" aria-live="polite"></div>
         <div class="coach-qs" id="chatQuick"></div>

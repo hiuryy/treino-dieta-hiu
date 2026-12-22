@@ -214,3 +214,10 @@ input[type=checkbox]{width:26px;height:26px;min-height:26px;accent-color:var(--a
 .chat-msg-delete{position:absolute;top:6px;right:6px;width:36px;height:36px;border:0;border-radius:999px;background:rgba(0,0,0,.14);cursor:pointer;font-size:.95rem;line-height:1;display:flex;align-items:center;justify-content:center}
 .chat-msg.assistant .chat-msg-delete{background:rgba(255,255,255,.06)}
 .chat-msg-delete:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.equipment-card{display:grid;gap:10px;background:linear-gradient(160deg,rgba(184,243,77,.14),var(--surface2) 60%);border:1px solid rgba(184,243,77,.45);border-radius:16px;padding:16px;margin:0 0 14px}
+.equipment-card strong{font-size:1.05rem}
+.equipment-card span{color:var(--muted);line-height:1.5;font-size:.92rem}
+.chat-video-wrap{margin:12px 0 2px}
+.chat-video{display:block;width:100%;max-width:320px;border-radius:12px;background:#000;aspect-ratio:16/9;object-fit:cover}
+.chat-video-wrap figcaption{margin-top:6px;font-size:.82rem;font-weight:700;opacity:.85}

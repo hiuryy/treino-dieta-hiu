@@ -486,13 +486,30 @@ if(window.matchMedia('(display-mode: standalone)').matches){ $('#installStatus')
 const COACH_API_URL = 'https://treino-hiu-coach.liphhh.workers.dev/';
 const COACH_QUICK = {
   nutri: ['Analisar foto do meu prato 📷','O que comer antes do treino?','Como bater 185 g de proteína?','Posso trocar o arroz do almoço?'],
-  personal: ['Aparelho ocupado, troco por qual?','Quando aumento a carga?','Senti o ombro no supino, e agora?','Vale treinar hoje cansado?']
+  personal: ['📷 Foto do equipamento','Aparelho ocupado, troco por qual?','Quando aumento a carga?','Senti o ombro no supino, e agora?','Vale treinar hoje cansado?']
 };
 const COACH_GREETING = {
   nutri: 'Oi, Hiu! Sou sua Nutricionista IA. Pergunte sobre refeições ou mande a foto do prato que eu estimo calorias e macros e encaixo nas suas metas (2.550 kcal · 185 g de proteína).',
-  personal: 'Bora, Hiu! Sou seu Personal IA. Pergunte sobre técnica, carga, troca de exercício ou a fila de treinos (Upper/Lower + esteira 15–20 min no final).'
+  personal: 'Bora, Hiu! Sou seu Personal IA. Pergunte sobre técnica, carga e troca de exercício — ou toque em “📷 Foto do equipamento”, mande a foto da máquina e eu explico como executar, com vídeo da sua ficha quando o exercício corresponder.'
 };
 let pendingPhoto = null; // {base64, mimeType, previewUrl, thumb}
+const EQUIPMENT_PROMPT = 'Estou na academia e tirei foto deste equipamento. Identifique a máquina e o exercício provável (diga sua incerteza), os músculos trabalhados, como ajustar o aparelho para mim, a posição inicial, a execução passo a passo, a respiração, uma carga inicial sugerida para testar, os erros comuns e os cuidados de segurança. Se corresponder a um exercício da minha ficha, diga qual é.';
+const MEAL_PROMPT = 'Analise esta foto da minha refeição item a item: liste cada alimento que aparece no prato (e ao lado dele), com porção estimada em gramas ou unidade caseira, calorias e proteína/carboidrato/gordura de cada item. Depois some o total em faixa, diga a incerteza e como encaixa nas minhas metas do dia.';
+/* Vídeo no chat: o Personal IA encerra a resposta com [[VIDEO:id-do-exercicio]]
+   quando o exercício identificado corresponde a um da ficha. O app valida o id
+   contra a biblioteca offline abaixo, remove o marcador do texto e renderiza o
+   player embutido na conversa. Id desconhecido = nenhum vídeo (nunca inventa). */
+const CHAT_VIDEO_EXERCISES = {};
+DAYS.forEach(d => d.exercises.forEach(ex => { CHAT_VIDEO_EXERCISES[ex.id] = ex; }));
+CHAT_VIDEO_EXERCISES['esteira-inclinada'] = { id:'esteira-inclinada', name:'Esteira inclinada (cardio final)' };
+function parseVideoMarker(content){
+  let videoId = null;
+  const clean = String(content || '').replace(/\[\[VIDEO:([a-z0-9-]+)\]\]/gi, (match, id) => {
+    if(CHAT_VIDEO_EXERCISES[id]) videoId = id;
+    return '';
+  }).replace(/\n{3,}/g, '\n\n').trim();
+  return { clean, videoId };
+}
 let chatBusy = false;
 
 function ensureCoach(){
@@ -508,6 +525,10 @@ function renderChat(){
   const coach = ensureCoach();
   document.querySelectorAll('[data-coach-mode]').forEach(b =>
     b.classList.toggle('active', b.dataset.coachMode === coach.mode));
+  const equipCard = chatEl('equipmentCard');
+  if(equipCard) equipCard.hidden = coach.mode !== 'personal';
+  const photoBtn = chatEl('chatPhotoBtn');
+  if(photoBtn) photoBtn.setAttribute('aria-label', coach.mode === 'personal' ? 'Enviar foto do equipamento' : 'Anexar foto da refeição');
   const box = chatEl('chatMessages'); if(!box) return;
   box.innerHTML = '';
   const msgs = coach.messages.filter(m => m.mode === coach.mode);
@@ -521,11 +542,29 @@ function renderChat(){
     el.className = 'chat-msg ' + (m.role === 'user' ? 'user' : 'assistant');
     if(m.thumb){
       const img = document.createElement('img');
-      img.src = m.thumb; img.alt = 'Foto da refeição enviada'; img.className = 'chat-thumb';
+      img.src = m.thumb; img.alt = m.mode === 'personal' ? 'Foto do equipamento enviada' : 'Foto da refeição enviada'; img.className = 'chat-thumb';
       el.appendChild(img);
     }
-    const span = document.createElement('span'); span.textContent = m.content;
+    const parsed = parseVideoMarker(m.content);
+    const span = document.createElement('span'); span.textContent = parsed.clean;
     el.appendChild(span);
+    const videoId = m.videoId && CHAT_VIDEO_EXERCISES[m.videoId] ? m.videoId : parsed.videoId;
+    if(videoId){
+      const ex = CHAT_VIDEO_EXERCISES[videoId];
+      const fig = document.createElement('figure'); fig.className = 'chat-video-wrap';
+      const video = document.createElement('video');
+      video.className = 'chat-video'; video.controls = true; video.muted = true;
+      video.loop = true; video.playsInline = true; video.preload = 'metadata';
+      video.setAttribute('aria-label', 'Vídeo de execução: ' + ex.name);
+      if(typeof loadVideoBlob === 'function'){
+        loadVideoBlob(videoId).then(url => { video.src = url; }).catch(() => {});
+      }else{
+        video.src = 'videos/' + VIDEO_FILE(videoId) + '.mp4';
+      }
+      const cap = document.createElement('figcaption');
+      cap.textContent = '▶ Vídeo de execução: ' + ex.name + ' (biblioteca do app, offline)';
+      fig.appendChild(video); fig.appendChild(cap); el.appendChild(fig);
+    }
     const del = document.createElement('button');
     del.type = 'button'; del.className = 'chat-msg-delete';
     del.textContent = '🗑️'; del.title = 'Apagar esta mensagem';
@@ -558,9 +597,9 @@ function renderChat(){
     : 'Falta conectar o servidor da IA (um passo) para eu responder aqui dentro.';
   scrollChat();
 }
-function pushChat(role, content, thumb){
+function pushChat(role, content, thumb, videoId){
   const coach = ensureCoach();
-  coach.messages.push({ id: 'm' + Date.now() + '-' + Math.random().toString(36).slice(2,8), role, content, mode: coach.mode, thumb: thumb || null, at: new Date().toISOString() });
+  coach.messages.push({ id: 'm' + Date.now() + '-' + Math.random().toString(36).slice(2,8), role, content, mode: coach.mode, thumb: thumb || null, videoId: videoId || null, at: new Date().toISOString() });
   if(coach.messages.length > 80) coach.messages = coach.messages.slice(-80);
   saveState(); renderChat();
 }
@@ -619,7 +658,7 @@ async function sendChat(){
   if(!text && !pendingPhoto) return;
   const coach = ensureCoach();
   const photo = pendingPhoto;
-  const content = text || 'Analise esta foto da minha refeição item a item: liste cada alimento que aparece no prato (e ao lado dele), com porção estimada em gramas ou unidade caseira, calorias e proteína/carboidrato/gordura de cada item. Depois some o total em faixa, diga a incerteza e como encaixa nas minhas metas do dia.';
+  const content = text || (coach.mode === 'personal' ? EQUIPMENT_PROMPT : MEAL_PROMPT);
   input.value = ''; pendingPhoto = null;
   chatEl('chatAttachPreview').hidden = true;
   pushChat('user', content, photo ? photo.thumb : null);
@@ -653,7 +692,8 @@ async function sendChat(){
       pushChat('assistant', 'Ops, o servidor da IA não respondeu agora (' + res.status + '). Sua pergunta ficou salva — tente de novo em instantes.');
       return;
     }
-    pushChat('assistant', data.reply);
+    const parsed = parseVideoMarker(data.reply);
+    pushChat('assistant', parsed.clean, null, parsed.videoId);
   }catch(e){
     if(typing) typing.remove();
     pushChat('assistant', 'Sem conexão com o servidor da IA agora. Confira a internet e tente de novo — sua pergunta ficou salva aqui.');
@@ -677,7 +717,7 @@ function wireCoach(){
     photoBtn.addEventListener('click', () => photoInput.click());
     photoInput.addEventListener('change', () => {
       attachPhoto(photoInput.files[0],
-        ensureCoach().mode === 'nutri' ? 'Analise esta foto da minha refeição item a item: liste cada alimento que aparece no prato (e ao lado dele), com porção estimada em gramas ou unidade caseira, calorias e proteína/carboidrato/gordura de cada item. Depois some o total em faixa, diga a incerteza e como encaixa nas minhas metas do dia.' : '');
+        ensureCoach().mode === 'personal' ? EQUIPMENT_PROMPT : MEAL_PROMPT);
       photoInput.value = '';
     });
   }
@@ -702,7 +742,18 @@ function wireCoach(){
       const navBtn = document.querySelector('[data-tab="coach"]');
       if(navBtn) navBtn.click();
       renderChat();
-      await attachPhoto(file, 'Analise esta foto da minha refeição item a item: liste cada alimento que aparece no prato (e ao lado dele), com porção estimada em gramas ou unidade caseira, calorias e proteína/carboidrato/gordura de cada item. Depois some o total em faixa, diga a incerteza e como encaixa nas minhas metas do dia.');
+      await attachPhoto(file, MEAL_PROMPT);
+    });
+  }
+  // Card do Personal: foto do equipamento na academia
+  const equipBtn = chatEl('equipmentPhotoBtn'), equipInput = chatEl('equipmentPhotoInput');
+  if(equipBtn && equipInput){
+    equipBtn.addEventListener('click', () => equipInput.click());
+    equipInput.addEventListener('change', async () => {
+      const file = equipInput.files[0]; equipInput.value = '';
+      if(!file) return;
+      ensureCoach().mode = 'personal'; saveState(); renderChat();
+      await attachPhoto(file, EQUIPMENT_PROMPT);
     });
   }
   renderChat();
@@ -713,18 +764,18 @@ wireCoach();
 function renderAll(){ renderWorkout(); renderDiet(); renderWeights(); }
 renderAll();
 
-const APP_VERSION='v13 apagar mensagem + análise detalhada';
+const APP_VERSION='v14 foto do equipamento + vídeo no chat';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v13')) return;
+    if(sessionStorage.getItem('sw-reloaded-v14')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v13','1');
+    sessionStorage.setItem('sw-reloaded-v14','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=13',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=14',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
