@@ -135,6 +135,7 @@ function importInvite(payload){
     if(payload.displayName) existing.displayName=String(payload.displayName).slice(0,60);
     if(profile){ existing.profile=profile; existing.goals=goals; }
     if(hasCustomPlan){ existing.customPlan=customPlan; writeCustomPlanToStore(existing,customPlan); }
+    clampQueueForUser(existing);
     if(recreatedAsAdmin){
       existing.role='user'; delete existing.isAdmin;
       existing.salt=payload.salt; existing.hash=payload.hash; existing.mustChangePassword=true;
@@ -213,80 +214,350 @@ const WARMUPS = {
 };
 const CARDIO = { id:'esteira-inclinada', name:'Cardio final · Esteira (todo treino)' };
 
-/* ---------- Ficha por objetivo + ficha do print (v18) ----------
-   Cada foco tem ficha própria (exercícios, séries, reps, descanso e cardio),
-   usando só exercícios com vídeo na biblioteca. A ficha de recomposição é a
-   original do Hiury. Se houver ficha personalizada vinda de print aprovado,
-   ela manda. */
+/* ---------- Motor de fichas por foco x nível x frequência (v28) ----------
+   Antes (v18-v27) o foco só mudava reps/descanso/cardio sobre a MESMA ficha.
+   Agora foco, nível e frequência mudam os EXERCÍCIOS e a estrutura:
+   - Iniciante: máquinas guiadas e movimentos simples/seguros, menos exercícios
+     por sessão, técnica primeiro. Nada de agachamento livre com barra, terra
+     romeno/convencional, búlgaro, remada curvada, paralelas ou supino reto
+     logo de cara — a base é construída em máquina/cabo/peso corporal.
+   - Intermediário: mistura máquinas + livres (supino reto/inclinado, remada
+     unilateral, desenvolvimento com halteres, agachamento livre, hip thrust).
+   - Avançado: livres compostos e variações (terra, hack, remada curvada,
+     barra fixa, afundo caminhando, cabo), mais volume, pausa e drop set.
+   - Perder gordura: multiarticulares com maior gasto, supersets (inter./av.),
+     reps 12-15, descanso curto, core frequente, esteira 20-30 min.
+   - Ganhar massa: compostos pesados primeiro, reps 6-10, descanso longo,
+     progressão de carga explícita, isoladores de braço, esteira 10-15 min.
+   - Recomposição: força + volume equilibrados; no perfil do Hiury
+     (recomposição/intermediário/4x) é EXATAMENTE a ficha original dele,
+     Upper A -> Lower A -> Upper B -> Lower B, aquecimento + esteira 15-20.
+   - Manter: volume moderado, postura/variedade, esteira 15-20 min.
+   Frequência define a divisão: 2-3x full body A/B/C diferentes entre si,
+   4x upper/lower, 5x push/pull/legs + upper/lower, 6x push/pull/legs A/B.
+   A fila continua sequencial, sem dia fixo. Ficha do print aprovado manda
+   sobre a gerada e nunca é sobrescrita por troca de foco/nível.
+   Exercícios fora da biblioteca de vídeos entram só com passo a passo em
+   texto + demonstração animada (hasVideo:false) — nunca vídeo inventado. */
+const EXTRA_EXERCISES=[
+  { id:'supino-maquina', name:'Supino na máquina articulada', pattern:'press', hasVideo:false, cue:'Banco na altura em que as pegadas ficam na linha do meio do peito; ombros longe das orelhas.', steps:['Ajuste o banco e sente com as costas totalmente apoiadas.','Segure as pegadas e empurre para frente até quase estender os cotovelos.','Volte devagar até sentir alongar o peito, sem deixar o peso bater.'], alt:'Crucifixo na máquina ou supino com halteres leves.' },
+  { id:'desenvolvimento-maquina', name:'Desenvolvimento na máquina', pattern:'overhead', hasVideo:false, cue:'Pegadas na altura das orelhas; não arqueie a lombar para empurrar.', steps:['Ajuste o banco e sente com as costas apoiadas.','Empurre as pegadas para cima até quase estender os cotovelos.','Desça controlando até a linha das orelhas.'], alt:'Elevação lateral leve ou desenvolvimento com halteres leves.' },
+  { id:'remada-articulada-maquina', name:'Remada articulada na máquina', pattern:'row', hasVideo:false, cue:'Peito apoiado; puxe com as costas apertando as escápulas, sem encolher os ombros.', steps:['Ajuste o apoio do peito e sente firme.','Puxe as pegadas até os cotovelos passarem do tronco.','Volte devagar até alongar as costas.'], alt:'Remada baixa na polia.' },
+  { id:'rosca-cabo', name:'Rosca no cabo (polia baixa)', pattern:'curl', hasVideo:false, cue:'Cotovelos colados no corpo; o cabo mantém tensão o movimento todo.', steps:['Barra reta ou corda na polia baixa, palmas para cima.','Flexione os cotovelos subindo até perto do peito.','Desça em 2-3 segundos sem deixar o peso bater.'], alt:'Rosca direta com barra ou halteres.' },
+  { id:'triceps-maquina', name:'Tríceps na máquina', pattern:'triceps', hasVideo:false, cue:'Cotovelos parados e junto ao corpo; só o antebraço mexe.', steps:['Ajuste o banco e apoie os braços conforme a máquina.','Empurre as pegadas para baixo até quase estender.','Volte devagar até passar um pouco da paralela.'], alt:'Tríceps na corda.' },
+  { id:'cadeira-flexora', name:'Cadeira flexora', pattern:'legcurl', hasVideo:false, cue:'Rolo logo acima dos calcanhares; quadril colado no banco.', steps:['Ajuste o encosto e trave as coxas com a almofada.','Flexione os joelhos trazendo o rolo para baixo do banco.','Volte devagar até quase estender, sem bater o peso.'], alt:'Mesa flexora.' },
+  { id:'agachamento-goblet', name:'Agachamento goblet com halter', pattern:'squat', hasVideo:false, cue:'Halter colado no peito ajuda a manter o tronco ereto; joelhos acompanham os pés.', steps:['Segure um halter na vertical junto ao peito, pés na largura dos ombros.','Desça empurrando o quadril para trás até onde for confortável.','Suba empurrando o chão inteiro, sem deixar os joelhos caírem para dentro.'], alt:'Leg press ou agachamento só com peso do corpo.' },
+  { id:'ponte-gluteo', name:'Ponte de glúteo', pattern:'hipthrust', hasVideo:false, cue:'Aperte o glúteo por 1 segundo no topo; não arqueie a lombar.', steps:['Deite de costas, joelhos flexionados e pés no chão.','Empurre pelos calcanhares levantando o quadril até alinhar com as coxas.','Desça devagar sem relaxar totalmente embaixo.'], alt:'Hip thrust na máquina ou com barra leve.' },
+  { id:'step-up', name:'Subida no caixote (step-up)', pattern:'lunge', hasVideo:false, cue:'Suba empurrando com a perna de cima, sem impulsionar com a de baixo.', steps:['Caixote ou banco firme na altura do joelho ou abaixo.','Apoie o pé inteiro em cima e suba até estender a perna.','Desça devagar controlando e repita; depois troque de perna.'], alt:'Agachamento goblet ou leg press unilateral leve.' },
+  { id:'abdominal-maquina', name:'Abdominal na máquina', pattern:'plank', hasVideo:false, cue:'Enrole o tronco pensando em aproximar costelas do quadril; não puxe com os braços.', steps:['Ajuste o banco e segure as pegadas junto ao peito.','Flexione o tronco para frente expirando o ar.','Volte devagar até alongar o abdômen.'], alt:'Prancha ou abdominal no cabo leve.' },
+  { id:'panturrilha-leg-press', name:'Panturrilha no leg press', pattern:'calf', hasVideo:false, cue:'Só o tornozelo mexe; joelhos quase estendidos e travados com segurança.', steps:['Pontas dos pés na parte baixa da plataforma, calcanhares livres.','Empurre a plataforma só com a ponta dos pés.','Volte devagar até alongar bem a panturrilha.'], alt:'Panturrilha em pé ou sentado.' },
+  { id:'supino-halteres', name:'Supino reto com halteres', pattern:'press', hasVideo:false, cue:'Halteres descem ao lado do peito; punhos firmes e alinhados.', steps:['Deite com os halteres sobre o peito e pés firmes no chão.','Desça controlando até os cotovelos ficarem na linha do tronco.','Empurre para cima sem bater os halteres um no outro.'], alt:'Supino com barra ou na máquina.' },
+  { id:'remada-curvada-barra', name:'Remada curvada com barra', pattern:'row', hasVideo:false, cue:'Costas retas e tronco firme; puxe a barra para o umbigo, sem balançar.', steps:['Quadril para trás, tronco inclinado ~45 graus, barra na largura dos ombros.','Puxe os cotovelos para trás até a barra encostar no abdômen.','Desça controlando até alongar as costas, mantendo a lombar neutra.'], alt:'Remada baixa na polia ou articulada na máquina.' },
+  { id:'barra-fixa-assistida', name:'Barra fixa (assistida se precisar)', pattern:'pulldown', hasVideo:false, cue:'Peito para a barra; desça até quase estender os braços, sem balançar.', steps:['Pegada aberta, palmas para frente; use a máquina assistida ou elástico se ainda não fecha as reps.','Puxe até o queixo passar da barra.','Desça devagar controlando o corpo inteiro.'], alt:'Puxada frontal na polia alta.' },
+  { id:'crucifixo-cabo', name:'Crucifixo no cabo (crossover)', pattern:'fly', hasVideo:false, cue:'Cotovelos levemente flexionados e fixos; pense em abraçar uma árvore.', steps:['Polias na altura dos ombros, um passo à frente e tronco firme.','Feche as mãos à frente do peito apertando 1 segundo.','Abra devagar até alongar sem forçar o ombro.'], alt:'Crucifixo na máquina.' },
+  { id:'elevacao-lateral-cabo', name:'Elevação lateral no cabo', pattern:'lateral', hasVideo:false, cue:'Cabo passa atrás do corpo; suba guiando pelo cotovelo até a linha do ombro.', steps:['Polia baixa, pegue com a mão contrária e fique de lado para a máquina.','Eleve o braço para o lado até a altura do ombro.','Desça em 2-3 segundos sem deixar o peso bater.'], alt:'Elevação lateral com halteres.' },
+  { id:'agachamento-hack', name:'Agachamento hack machine', pattern:'legpress', hasVideo:false, cue:'Costas coladas no encosto; desça até onde o quadril não descola.', steps:['Ombros sob as almofadas, pés no meio da plataforma.','Destrave e desça controlando até cerca de 90 graus de joelho.','Empurre sem travar os joelhos e trave no final da série.'], alt:'Leg press ou agachamento livre.' },
+  { id:'levantamento-terra', name:'Levantamento terra convencional', pattern:'hinge', hasVideo:false, cue:'Barra colada nas pernas, costas retas e peito aberto; empurre o chão para longe.', steps:['Pés sob a barra, pegada logo fora das pernas, quadril mais alto que os joelhos.','Trave as costas, respire fundo e empurre o chão estendendo joelhos e quadril juntos.','Desça empurrando o quadril para trás até a barra tocar o chão, sem arredondar a lombar.'], alt:'Terra romeno ou hip thrust.' },
+  { id:'flexora-em-pe', name:'Flexora em pé (unilateral)', pattern:'legcurl', hasVideo:false, cue:'Quadril colado no apoio; sem girar o tronco para ajudar.', steps:['Ajuste o rolo logo acima do calcanhar e segure nos apoios.','Flexione o joelho trazendo o calcanhar em direção ao glúteo.','Volte devagar e complete as reps antes de trocar de perna.'], alt:'Mesa flexora ou cadeira flexora.' },
+  { id:'abducao-cabo', name:'Abdução de quadril no cabo', pattern:'abduction', hasVideo:false, cue:'Tronco firme e levemente inclinado; abra a perna sem girar o quadril.', steps:['Tornozeleira na polia baixa, segure no apoio da máquina.','Abra a perna para o lado até sentir o glúteo lateral.','Volte devagar sem deixar o peso bater e troque de lado.'], alt:'Cadeira abdutora.' },
+  { id:'afundo-caminhando', name:'Afundo caminhando com halteres', pattern:'lunge', hasVideo:false, cue:'Passos longos, tronco ereto e joelho da frente acompanhando a ponta do pé.', steps:['Halteres ao lado do corpo, dê um passo longo à frente.','Desça até o joelho de trás quase tocar o chão.','Empurre com a perna da frente e já emende o próximo passo com a outra perna.'], alt:'Agachamento búlgaro ou afundo parado.' },
+  { id:'abdominal-cabo', name:'Abdominal no cabo (ajoelhado)', pattern:'plank', hasVideo:false, cue:'Quadril parado; quem enrola é o tronco, expirando no esforço.', steps:['Ajoelhe de frente para a polia alta segurando a corda junto à cabeça.','Enrole o tronco para baixo aproximando costelas do quadril.','Volte devagar até alongar o abdômen.'], alt:'Abdominal na máquina ou prancha.' },
+  { id:'paralelas-assistidas', name:'Paralelas (assistidas se precisar)', pattern:'triceps', hasVideo:false, cue:'Tronco mais ereto foca tríceps; desça só até onde o ombro fica confortável.', steps:['Apoie-se nas barras ou na máquina assistida, braços estendidos.','Desça flexionando os cotovelos até cerca de 90 graus.','Empurre de volta até quase estender, sem travar.'], alt:'Tríceps na corda ou na máquina.' }
+];
 const EXERCISE_CATALOG={};
-DAYS.forEach(d=>d.exercises.forEach(ex=>{ EXERCISE_CATALOG[ex.id]=ex; }));
+DAYS.forEach(d=>d.exercises.forEach(ex=>{ EXERCISE_CATALOG[ex.id]=Object.assign({hasVideo:true},ex); }));
+EXTRA_EXERCISES.forEach(ex=>{ EXERCISE_CATALOG[ex.id]=Object.assign({sets:3,reps:'10-12',rest:75},ex); });
 function planEx(id,sets,reps,rest,note){
   const base=EXERCISE_CATALOG[id];
   return Object.assign({},base,{sets:sets,reps:reps,rest:rest,note:note||''});
 }
-function planDay(id,label,title,focus,list){ return {id:id,label:label,title:title,focus:focus,exercises:list}; }
+function planDay(id,label,title,focus,list,kind,warmup){ return {id:id,label:label,title:title,focus:focus,exercises:list,kind:kind||'',warmup:warmup||null}; }
+const GOAL_SHORT={ perder:'Perder gordura', ganhar:'Ganhar massa', recomposicao:'Recomposição', manter:'Manter' };
 const GOAL_PLAN_INFO={
-  perder:{name:'Perder gordura · metabólico',cardio:'20–30',desc:'descanso curto, reps altas e cardio maior para gastar mais sem perder músculo'},
-  ganhar:{name:'Ganhar massa · força + hipertrofia',cardio:'10–15',desc:'cargas altas, descanso maior e cardio leve para não roubar calorias do ganho'},
+  perder:{name:'Perder gordura · metabólico',cardio:'20–30',desc:'multiarticulares com maior gasto, supersets, reps altas, core frequente e cardio maior para gastar mais sem perder músculo'},
+  ganhar:{name:'Ganhar massa · força + hipertrofia',cardio:'10–15',desc:'compostos pesados primeiro, descanso longo, progressão de carga e cardio leve para não roubar calorias do ganho'},
   recomposicao:{name:'Recomposição · força + volume',cardio:'15–20',desc:'força num dia, volume no outro, cardio moderado no fim'},
-  manter:{name:'Manutenção · condicionamento',cardio:'15–20',desc:'volume moderado para manter força, peso e condicionamento'}
+  manter:{name:'Manutenção · condicionamento',cardio:'15–20',desc:'volume moderado, postura e variedade para manter força, peso e condicionamento'}
 };
-function goalPlanDays(goal){
-  if(goal==='perder') return [
-    planDay('seg','1º da fila','Upper A · Perder gordura','Circuito de superiores: descanso curto (45–60s), reps altas e técnica limpa',[
-      planEx('supino-reto',3,'12–15',45),planEx('remada-baixa',3,'12–15',45),
-      planEx('desenvolvimento-halteres',3,'12',60),planEx('puxada-frontal',3,'12–15',45),
-      planEx('face-pull',2,'15',45),planEx('prancha',3,'40s',45)]),
-    planDay('ter','2º da fila','Lower A · Perder gordura','Pernas com gasto alto: compostos, reps altas e pouco descanso',[
-      planEx('agachamento-livre',3,'12',60),planEx('leg-press',3,'15',60),
-      planEx('cadeira-extensora',2,'15',45),planEx('agachamento-bulgaro',2,'12 por perna',60),
-      planEx('panturrilha-pe',3,'15',45),planEx('prancha',3,'40s',45)]),
-    planDay('qui','3º da fila','Upper B · Perder gordura','Volume metabólico de superiores para manter massa no déficit',[
-      planEx('supino-inclinado',3,'12–15',45),planEx('remada-unilateral-maquina',3,'12 por lado',45),
-      planEx('crucifixo-maquina',2,'15',45),planEx('elevacao-lateral',3,'15',45),
-      planEx('rosca-martelo',2,'12–15',45),planEx('triceps-corda',2,'15',45)]),
-    planDay('sex','4º da fila','Lower B · Glúteos/posterior','Posterior e glúteos com reps altas + cardio caprichado no fim',[
-      planEx('terra-romeno',3,'12',60),planEx('hip-thrust',3,'12–15',60),
-      planEx('mesa-flexora',3,'12–15',45),planEx('cadeira-abdutora',3,'15',45),
-      planEx('panturrilha-sentado',3,'15',45)])
-  ];
-  if(goal==='ganhar') return [
-    planDay('seg','1º da fila','Upper A · Força (massa)','Básicos pesados: 6–8 reps, descanso longo e progressão de carga toda semana',[
-      planEx('supino-reto',4,'6–8',150),planEx('remada-baixa',4,'8',120),
-      planEx('desenvolvimento-halteres',3,'8–10',120),planEx('puxada-frontal',3,'8–10',120),
-      planEx('rosca-direta',3,'10–12',75),planEx('triceps-corda',3,'10–12',75)]),
-    planDay('ter','2º da fila','Lower A · Quadríceps (massa)','Agachamento pesado + volume de quadríceps para crescer perna',[
-      planEx('agachamento-livre',4,'6–8',180),planEx('leg-press',4,'10',120),
-      planEx('cadeira-extensora',3,'12',90),planEx('agachamento-bulgaro',3,'10 por perna',90),
-      planEx('panturrilha-pe',4,'12–15',60),planEx('prancha',3,'40s',60)]),
-    planDay('qui','3º da fila','Upper B · Hipertrofia (massa)','Volume alto de peito, costas, ombros e braços perto da falha técnica',[
-      planEx('supino-inclinado',4,'10',120),planEx('remada-unilateral-maquina',4,'12 por lado',90),
-      planEx('crucifixo-maquina',3,'12–15',75),planEx('elevacao-lateral',4,'15',60),
-      planEx('rosca-martelo',3,'12',60),planEx('triceps-testa',3,'12',60),planEx('face-pull',2,'15',60)]),
-    planDay('sex','4º da fila','Lower B · Glúteos/posterior (massa)','Posterior e glúteos pesados, cardio só leve no fim',[
-      planEx('terra-romeno',4,'8',180),planEx('hip-thrust',4,'10',120),
-      planEx('mesa-flexora',3,'12',90),planEx('cadeira-abdutora',3,'15',60),
-      planEx('panturrilha-sentado',4,'15',60)])
-  ];
-  if(goal==='manter') return [
-    planDay('seg','1º da fila','Upper A · Manutenção','Força e postura com volume moderado, sem se esgotar',[
-      planEx('supino-reto',3,'10',90),planEx('remada-baixa',3,'10–12',90),
-      planEx('desenvolvimento-halteres',3,'10–12',75),planEx('puxada-frontal',3,'10–12',75),
-      planEx('face-pull',2,'15',60)]),
-    planDay('ter','2º da fila','Lower A · Manutenção','Pernas completas em ritmo sustentável',[
-      planEx('agachamento-livre',3,'10',120),planEx('leg-press',3,'12',90),
-      planEx('cadeira-extensora',2,'12–15',60),planEx('panturrilha-pe',3,'12–15',60),
-      planEx('prancha',3,'40s',60)]),
-    planDay('qui','3º da fila','Upper B · Manutenção','Volume leve de superiores e braços',[
-      planEx('supino-inclinado',3,'10–12',90),planEx('remada-unilateral-maquina',3,'12 por lado',75),
-      planEx('crucifixo-maquina',2,'12–15',60),planEx('elevacao-lateral',3,'15',60),
-      planEx('rosca-martelo',2,'12',60),planEx('triceps-testa',2,'12',60)]),
-    planDay('sex','4º da fila','Lower B · Manutenção','Glúteos e posterior para manter forma e saúde articular',[
-      planEx('terra-romeno',3,'10',120),planEx('hip-thrust',3,'12',90),
-      planEx('mesa-flexora',3,'12',75),planEx('cadeira-abdutora',2,'15',60),
-      planEx('panturrilha-sentado',3,'15',60)])
-  ];
-  return DAYS; // recomposição = ficha original
+/* Slots: o mesmo papel no treino, exercício diferente por nível. */
+const PLAN_SLOTS={
+  pushMain:{type:'compound',iniciante:'supino-maquina',intermediario:'supino-reto',avancado:'supino-reto'},
+  pushMainB:{type:'compound',iniciante:'crucifixo-maquina',intermediario:'supino-inclinado',avancado:'supino-inclinado'},
+  pushFree:{type:'compound',iniciante:'supino-maquina',intermediario:'supino-halteres',avancado:'supino-halteres'},
+  pullMain:{type:'compound',iniciante:'puxada-frontal',intermediario:'remada-baixa',avancado:'remada-curvada-barra'},
+  pullMainB:{type:'compound',iniciante:'remada-baixa',intermediario:'remada-unilateral-maquina',avancado:'barra-fixa-assistida'},
+  pullDown:{type:'accessory',iniciante:'puxada-frontal',intermediario:'puxada-frontal',avancado:'barra-fixa-assistida'},
+  shoulderPress:{type:'compound',iniciante:'desenvolvimento-maquina',intermediario:'desenvolvimento-halteres',avancado:'desenvolvimento-halteres'},
+  lateral:{type:'isolation',iniciante:'elevacao-lateral',intermediario:'elevacao-lateral',avancado:'elevacao-lateral'},
+  chestIso:{type:'isolation',iniciante:'crucifixo-maquina',intermediario:'crucifixo-maquina',avancado:'crucifixo-cabo'},
+  posture:{type:'isolation',iniciante:'face-pull',intermediario:'face-pull',avancado:'face-pull'},
+  biceps:{type:'isolation',iniciante:'rosca-direta',intermediario:'rosca-direta',avancado:'rosca-direta'},
+  bicepsB:{type:'isolation',iniciante:'rosca-direta',intermediario:'rosca-martelo',avancado:'rosca-martelo'},
+  triceps:{type:'isolation',iniciante:'triceps-corda',intermediario:'triceps-corda',avancado:'triceps-testa'},
+  tricepsB:{type:'isolation',iniciante:'triceps-corda',intermediario:'triceps-testa',avancado:'paralelas-assistidas'},
+  quadMain:{type:'compound',iniciante:'leg-press',intermediario:'agachamento-livre',avancado:'agachamento-livre'},
+  quadMainB:{type:'compound',iniciante:'agachamento-goblet',intermediario:'leg-press',avancado:'agachamento-hack'},
+  hinge:{type:'compound',iniciante:'ponte-gluteo',intermediario:'terra-romeno',avancado:'terra-romeno'},
+  hingeHeavy:{type:'compound',iniciante:'hip-thrust',intermediario:'hip-thrust',avancado:'levantamento-terra'},
+  quadIso:{type:'isolation',iniciante:'cadeira-extensora',intermediario:'cadeira-extensora',avancado:'cadeira-extensora'},
+  hamIso:{type:'isolation',iniciante:'mesa-flexora',intermediario:'mesa-flexora',avancado:'flexora-em-pe'},
+  glute:{type:'accessory',iniciante:'cadeira-abdutora',intermediario:'hip-thrust',avancado:'hip-thrust'},
+  gluteB:{type:'isolation',iniciante:'ponte-gluteo',intermediario:'cadeira-abdutora',avancado:'abducao-cabo'},
+  unilateral:{type:'accessory',iniciante:'step-up',intermediario:'agachamento-bulgaro',avancado:'afundo-caminhando'},
+  calfPe:{type:'calf',iniciante:'panturrilha-pe',intermediario:'panturrilha-pe',avancado:'panturrilha-pe'},
+  calfSentado:{type:'calf',iniciante:'panturrilha-sentado',intermediario:'panturrilha-sentado',avancado:'panturrilha-sentado'},
+  calfLeg:{type:'calf',iniciante:'panturrilha-leg-press',intermediario:'panturrilha-leg-press',avancado:'panturrilha-pe'},
+  core:{type:'core',iniciante:'prancha',intermediario:'prancha',avancado:'prancha'},
+  coreB:{type:'core',iniciante:'prancha',intermediario:'abdominal-maquina',avancado:'abdominal-cabo'}
+};
+function slotsFor(kind,goal,level){
+  const T={
+    upperA:{ perder:['pushFree','pullMain','shoulderPress','pullDown','posture','core'],
+      ganhar:['pushMain','pullMain','shoulderPress','biceps','triceps','lateral'],
+      recomposicao:['pushMain','pullMain','shoulderPress','pullDown','posture','biceps'],
+      manter:['pushMain','pullMain','chestIso','posture','core'] },
+    upperB:{ perder:['pushMainB','pullMainB','lateral','triceps','posture','coreB'],
+      ganhar:['pushMainB','pullMainB','chestIso','lateral','bicepsB','tricepsB'],
+      recomposicao:['pushMainB','pullMainB','chestIso','lateral','bicepsB','tricepsB','posture'],
+      manter:['pushMainB','pullMainB','lateral','posture','bicepsB','core'] },
+    lowerA:{ perder:['quadMain','unilateral','quadMainB','hamIso','calfLeg','core'],
+      ganhar:['quadMain','quadMainB','quadIso','unilateral','calfPe'],
+      recomposicao:['quadMain','quadMainB','quadIso','gluteB','calfPe','core'],
+      manter:['quadMain','unilateral','hamIso','calfPe','core'] },
+    lowerB:{ perder:['hinge','glute','quadIso','gluteB','calfSentado','coreB'],
+      ganhar:['hingeHeavy','glute','hamIso','gluteB','calfSentado'],
+      recomposicao:['hinge','glute','hamIso','gluteB','calfSentado','coreB'],
+      manter:['hinge','glute','hamIso','calfLeg','core'] },
+    fullA:{ perder:['quadMain','pushMain','pullMain','hinge','calfPe','core'],
+      ganhar:['quadMain','pushMain','pullMain','hinge','biceps','triceps'],
+      recomposicao:['quadMain','pushMain','pullMain','glute','posture','core'],
+      manter:['quadMain','pushMain','pullMain','hinge','core'] },
+    fullB:{ perder:['quadMainB','pushMainB','pullMainB','glute','posture','coreB'],
+      ganhar:['hingeHeavy','pushMainB','pullMainB','quadIso','bicepsB','tricepsB'],
+      recomposicao:['quadMainB','pushMainB','pullMainB','hamIso','lateral','core'],
+      manter:['quadMainB','pushMainB','pullMainB','gluteB','coreB'] },
+    fullC:{ perder:['unilateral','shoulderPress','pullDown','hamIso','calfSentado','core'],
+      ganhar:['quadMain','shoulderPress','pullDown','glute','lateral','calfPe'],
+      recomposicao:['hinge','shoulderPress','pullDown','quadIso','biceps','coreB'],
+      manter:['unilateral','shoulderPress','posture','hamIso','calfSentado'] },
+    push:{ perder:['pushMain','pushMainB','shoulderPress','chestIso','lateral','core'],
+      ganhar:['pushMain','pushMainB','shoulderPress','chestIso','triceps','lateral'],
+      recomposicao:['pushMain','pushMainB','shoulderPress','lateral','triceps','posture'],
+      manter:['pushMain','shoulderPress','chestIso','lateral','core'] },
+    pushB:{ perder:['pushFree','shoulderPress','chestIso','lateral','triceps','coreB'],
+      ganhar:['pushFree','pushMainB','shoulderPress','lateral','tricepsB','chestIso'],
+      recomposicao:['pushFree','shoulderPress','chestIso','lateral','tricepsB','posture'],
+      manter:['pushFree','shoulderPress','lateral','triceps','core'] },
+    pull:{ perder:['pullMain','pullMainB','pullDown','posture','core'],
+      ganhar:['pullMain','pullMainB','pullDown','biceps','bicepsB','posture'],
+      recomposicao:['pullMain','pullMainB','pullDown','posture','biceps'],
+      manter:['pullMain','pullDown','posture','biceps','core'] },
+    pullB:{ perder:['pullMainB','pullMain','posture','biceps','coreB'],
+      ganhar:['pullMainB','pullDown','pullMain','bicepsB','posture','lateral'],
+      recomposicao:['pullMainB','pullDown','posture','bicepsB','core'],
+      manter:['pullMainB','pullDown','posture','coreB'] },
+    legs:{ perder:['quadMain','hinge','quadIso','hamIso','calfPe','core'],
+      ganhar:['quadMain','hingeHeavy','quadMainB','hamIso','glute','calfSentado'],
+      recomposicao:['quadMain','hinge','quadIso','glute','calfPe','core'],
+      manter:['quadMain','hinge','hamIso','calfPe','core'] },
+    legsB:{ perder:['hinge','glute','unilateral','hamIso','calfLeg','coreB'],
+      ganhar:['hingeHeavy','quadMainB','glute','hamIso','calfPe','unilateral'],
+      recomposicao:['hinge','glute','quadIso','hamIso','calfSentado','core'],
+      manter:['hinge','glute','quadIso','calfSentado','core'] }
+  };
+  let list=((T[kind]||T.fullA)[goal]||T[kind].recomposicao).slice();
+  if(level==='iniciante' && list.length>5){
+    // Sessão mais curta: sai um isolador, nunca o core/postura.
+    const drop=['lateral','biceps','triceps','chestIso','gluteB'].find(s=>list.includes(s));
+    if(drop) list=list.filter(s=>s!==drop); else list=list.slice(0,5);
+  }
+  if(level==='avancado' && list.length<7){
+    const extra={upperA:'tricepsB',upperB:'posture',lowerA:'coreB',lowerB:'core',fullA:'posture',fullB:'calfLeg',fullC:'coreB',push:'tricepsB',pushB:'core',pull:'coreB',pullB:'core',legs:'gluteB',legsB:'core'}[kind];
+    if(extra && !list.includes(extra)) list.push(extra);
+  }
+  return list;
+}
+function rxFor(type,goal,level,frequency,age){
+  const baseSets={ iniciante:{compound:3,accessory:2,isolation:2,core:2,calf:3},
+    intermediario:{compound:3,accessory:3,isolation:3,core:3,calf:3},
+    avancado:{compound:4,accessory:3,isolation:3,core:3,calf:4} };
+  let sets=(baseSets[level]||baseSets.intermediario)[type]||3;
+  if(goal==='ganhar' && type==='compound' && level!=='iniciante' && frequency<=4) sets+=1;
+  if(goal==='manter' && level==='avancado' && type==='compound') sets=3;
+  if(frequency>=6 && type==='compound' && sets>3) sets=3;
+  let reps,rest;
+  if(goal==='perder'){
+    reps=type==='core'?'40s':(type==='calf'?'15':'12–15');
+    rest=level==='iniciante'?60:(level==='avancado'?45:50);
+    if(type==='compound' && level==='iniciante') rest=75;
+  }else if(goal==='ganhar'){
+    if(type==='compound'){ reps=level==='iniciante'?'10–12':(level==='avancado'?'5–8':'6–8'); rest=level==='iniciante'?90:(level==='avancado'?180:150); }
+    else if(type==='accessory'){ reps='8–10'; rest=120; }
+    else if(type==='core'){ reps='40s'; rest=60; }
+    else { reps=type==='calf'?'12–15':'10–12'; rest=75; }
+  }else if(goal==='manter'){
+    reps=type==='core'?'40s':(type==='compound'?'10–12':'12–15');
+    rest=type==='compound'?90:60;
+  }else{ // recomposição
+    if(type==='compound'){ reps=level==='iniciante'?'10–12':'6–10'; rest=level==='iniciante'?90:120; }
+    else if(type==='accessory'){ reps='10–12'; rest=90; }
+    else if(type==='core'){ reps='40s'; rest=60; }
+    else { reps='12–15'; rest=60; }
+  }
+  if(age>=50) rest+=15; // recuperação um pouco maior, sem mudar o exercício
+  return {sets:sets,reps:reps,rest:rest};
+}
+function noteFor(slot,type,goal,level,idx,total){
+  const notes=[];
+  if(goal==='perder' && level!=='iniciante' && idx%2===0 && idx+1<total)
+    notes.push('Superset com o próximo exercício: faça os dois seguidos e descanse só depois do par.');
+  if(goal==='perder' && level==='iniciante')
+    notes.push('Ritmo contínuo e técnica limpa: descanso curto, sem correr na execução.');
+  if(goal==='ganhar' && type==='compound' && level!=='iniciante')
+    notes.push('Progressão: fechou o topo das reps em todas as séries com técnica, suba 2,5 kg na próxima sessão.');
+  if(level==='avancado' && type==='compound' && goal!=='perder')
+    notes.push('Pausa de 1s no ponto mais difícil de cada repetição.');
+  if(level==='avancado' && type==='isolation' && goal!=='perder')
+    notes.push('Última série: drop set — reduza ~30% da carga e continue até perto da falha técnica, se estiver recuperado.');
+  if(level==='iniciante')
+    notes.push('Técnica primeiro: pare 2–3 reps antes da falha; a carga só sobe quando o movimento estiver limpo.');
+  if(goal==='manter') notes.push('Esforço moderado e sustentável: sair do treino bem, não destruído.');
+  if(goal==='recomposicao' && level!=='iniciante') notes.push('Carga desafiadora com técnica limpa: força e volume no mesmo plano.');
+  return notes.slice(0,2).join(' ');
+}
+function injurySwaps(profile){
+  const text=String(profile.injury||'').toLowerCase();
+  if(!text || /sem les|sem dor|nenhum/.test(text)) return {};
+  const swaps={};
+  if(/joelho/.test(text)){ swaps['agachamento-bulgaro']='agachamento-goblet'; swaps['afundo-caminhando']='step-up'; swaps['agachamento-hack']='leg-press'; swaps['agachamento-livre']='leg-press'; }
+  if(/ombro/.test(text)){ swaps['desenvolvimento-halteres']='elevacao-lateral'; swaps['desenvolvimento-maquina']='elevacao-lateral'; swaps['supino-inclinado']='crucifixo-maquina'; swaps['paralelas-assistidas']='triceps-corda'; }
+  if(/lombar|coluna|hérnia|hernia|costas/.test(text)){ swaps['levantamento-terra']='hip-thrust'; swaps['terra-romeno']='ponte-gluteo'; swaps['remada-curvada-barra']='remada-baixa'; swaps['agachamento-livre']='leg-press'; }
+  return swaps;
+}
+function warmupFor(kind,title,firstEx,profile){
+  const mobility={
+    upper:'Mobilidade de ombro: círculos de braço 10x para cada lado + rotação externa com elástico/cabo leve 2×12.',
+    push:'Mobilidade de ombro e peito: círculos de braço 10x para cada lado + abertura de peito na parede 8x.',
+    pull:'Mobilidade de ombro e torácica: círculos de braço 10x para cada lado + gato-camelo 8x.',
+    lower:'Mobilidade: agachamento só com peso do corpo 2×10 + mobilidade de tornozelo encostando o joelho na parede 8x por lado.',
+    legs:'Mobilidade: agachamento só com peso do corpo 2×10 + 90/90 de quadril sentado 6x por lado.',
+    full:'Mobilidade geral: círculos de braço 10x para cada lado + agachamento com peso do corpo 1×10 + 90/90 de quadril 6x por lado.'
+  }[kind]||'Mobilidade das articulações que o treino de hoje mais usa, 8–10 repetições por movimento.';
+  const activation={
+    upper:'Ativação: face pull leve ou remada no cabo bem leve 2×12, apertando as escápulas.',
+    push:'Ativação: crucifixo na máquina bem leve 1×15 + elevação lateral leve 1×12.',
+    pull:'Ativação: puxada frontal bem leve 1×12 + face pull leve 1×12.',
+    lower:'Ativação: ponte de glúteo 2×12 apertando 1s no topo + cadeira extensora bem leve 1×15.',
+    legs:'Ativação: ponte de glúteo 2×12 + cadeira abdutora leve 1×15.',
+    full:'Ativação: ponte de glúteo 1×12 + face pull leve 1×12.'
+  }[kind]||'Ativação leve do primeiro grupo muscular, 1–2 séries bem leves.';
+  const first=firstEx?firstEx.name:'primeiro exercício';
+  const ramp=profile.level==='iniciante'
+    ? 'Séries de reconhecimento do primeiro exercício ('+first+'): 1×12 bem leve e 1×8 um pouco mais pesado, só para ajustar a máquina e a técnica antes das séries de trabalho.'
+    : 'Séries de aquecimento do primeiro exercício ('+first+'): 1×12 bem leve, 1×8 com ~50% e 1×4 com ~70% da carga de trabalho, descansando 60–90s entre elas.';
+  const items=['Geral leve: 3–5 min de esteira ou bike em ritmo leve (dá pra conversar).',mobility,activation,ramp];
+  if(profile.age>=50) items.splice(1,0,'Com 50+: capriche 2 min extras na mobilidade antes da carga — articulação aquecida rende mais e reclama menos.');
+  return { title:'Aquecimento · '+title, items:items };
+}
+const DAY_SPECS={
+  fullA:{kind:'full',title:'Full Body A'}, fullB:{kind:'full',title:'Full Body B'}, fullC:{kind:'full',title:'Full Body C'},
+  upperA:{kind:'upper',title:'Upper A'}, upperB:{kind:'upper',title:'Upper B'},
+  lowerA:{kind:'lower',title:'Lower A'}, lowerB:{kind:'lower',title:'Lower B'},
+  push:{kind:'push',title:'Push A · Empurrar'}, pushB:{kind:'push',title:'Push B · Empurrar'},
+  pull:{kind:'pull',title:'Pull A · Puxar'}, pullB:{kind:'pull',title:'Pull B · Puxar'},
+  legs:{kind:'legs',title:'Legs A · Pernas'}, legsB:{kind:'legs',title:'Legs B · Pernas'}
+};
+function dayFocusText(kind,goal,level){
+  const byGoal={
+    perder:'Gasto alto com técnica: multiarticulares, reps altas, descanso curto e core no fim da sessão.',
+    ganhar:'Compostos pesados primeiro e progressão de carga: hoje é dia de construir músculo.',
+    recomposicao:'Força + volume equilibrados para perder gordura sem abrir mão da massa magra.',
+    manter:'Volume moderado e postura em dia: manter força, peso e condicionamento sem se esgotar.'
+  };
+  const byKind={ upper:'Superiores completos. ', lower:'Inferiores completos. ', full:'Corpo todo na mesma sessão. ',
+    push:'Peito, ombros e tríceps. ', pull:'Costas, bíceps e postura. ', legs:'Pernas e glúteos. ' };
+  const byLevel={ iniciante:'Máquinas guiadas e movimentos simples para aprender a técnica com segurança.',
+    intermediario:'Mistura de máquinas e pesos livres.', avancado:'Livres compostos e variações, com técnicas de intensidade.' };
+  return (byKind[kind]||'')+byGoal[goal]+' '+byLevel[level];
+}
+function generatedPlanDays(profile){
+  const p=Object.assign({goal:'recomposicao',level:'intermediario',frequency:4,age:29,heightCm:175,weightKg:80,sex:'m',injury:''},profile||{});
+  const swaps=injurySwaps(p);
+  // Ficha original do Hiury: recomposição/intermediário/4x sem limitação que peça troca.
+  if(p.goal==='recomposicao' && p.level==='intermediario' && p.frequency===4 && !Object.keys(swaps).length && p.age<60)
+    return DAYS;
+  const order=p.frequency<=2?['fullA','fullB']
+    :p.frequency===3?['fullA','fullB','fullC']
+    :p.frequency===4?['upperA','lowerA','upperB','lowerB']
+    :p.frequency===5?['push','pull','legs','upperA','lowerB']
+    :['push','pull','legs','pushB','pullB','legsB'];
+  const goalSuffix={perder:' · Perder gordura',ganhar:' · Ganhar massa',recomposicao:'',manter:' · Manutenção'};
+  return order.map((specKey,i)=>{
+    const spec=DAY_SPECS[specKey];
+    const slots=slotsFor(specKey,p.goal,p.level);
+    const used=new Set();
+    const exercises=[];
+    slots.forEach((slot,idx)=>{
+      const def=PLAN_SLOTS[slot]; if(!def) return;
+      let id=def[p.level]||def.intermediario;
+      let swapNote='';
+      if(swaps[id]){ swapNote='Trocado por causa da limitação relatada ('+String(p.injury).slice(0,60)+'): versão mais amigável para a articulação. Se doer, pare e fale com o instrutor/profissional.'; id=swaps[id]; }
+      if(p.age>=60 && (id==='agachamento-bulgaro'||id==='afundo-caminhando')){ id='step-up'; swapNote='Versão mais estável para proteger equilíbrio e joelhos.'; }
+      if(used.has(id)) return;
+      used.add(id);
+      const rx=rxFor(def.type,p.goal,p.level,p.frequency,p.age);
+      const note=[noteFor(slot,def.type,p.goal,p.level,idx,slots.length),swapNote].filter(Boolean).join(' ');
+      exercises.push(planEx(id,rx.sets,rx.reps,rx.rest,note));
+    });
+    const title=spec.title+(goalSuffix[p.goal]||'');
+    return planDay('d'+(i+1),(i+1)+'º da fila',title,dayFocusText(spec.kind,p.goal,p.level),exercises,spec.kind,
+      warmupFor(spec.kind,spec.title,exercises[0],p));
+  });
+}
+function goalPlanDays(goal,level,frequency){
+  return generatedPlanDays({goal:goal,level:level||'intermediario',frequency:frequency||4});
+}
+function planBadge(user){
+  const u=user||currentUser();
+  if(activeCustomPlan(u)) return 'Ficha do print · '+(u&&u.profile?u.profile.frequency:4)+'x/semana';
+  const p=u&&u.profile?u.profile:{goal:'recomposicao',level:'intermediario',frequency:4};
+  return (GOAL_SHORT[p.goal]||GOAL_SHORT.recomposicao)+' · '+(LEVEL_LABELS[p.level]||LEVEL_LABELS.intermediario)+' · '+p.frequency+'x/semana';
+}
+function profilePlanNotes(user){
+  const u=user||currentUser(); if(!u||!u.profile||activeCustomPlan(u)) return [];
+  const p=u.profile, notes=[];
+  const bmi=p.weightKg/Math.pow(p.heightCm/100,2);
+  if(p.heightCm>=190) notes.push('Com '+p.heightCm+' cm, ajuste banco/encosto no último furo confortável e confira a amplitude: máquina mal ajustada rouba o exercício de quem é alto.');
+  else if(p.heightCm<=155) notes.push('Com '+p.heightCm+' cm, aproxime o banco/encosto até alcançar as pegadas sem esticar demais o ombro; step ou anilha sob os pés ajuda no leg press e no supino.');
+  if(bmi>=30) notes.push('Cardio de baixo impacto: esteira inclinada caminhando (sem correr) protege joelhos e tornozelos e gasta parecido — inclinação sobe, velocidade fica confortável.');
+  if(p.age>=50) notes.push('Aquecimento um pouco mais longo e descanso com +15s já estão na sua ficha, para recuperar bem entre as séries.');
+  if(p.injury && !/sem les|sem dor|nenhum/i.test(p.injury))
+    notes.push('Limitação relatada: '+p.injury+'. Exercícios que forçam essa região foram trocados por versões mais amigáveis; dor não é meta — se doer, pare e procure o instrutor ou um profissional.');
+  return notes;
+}
+function suggestedLoadText(ex,user){
+  const u=user||currentUser(); if(!u||!u.profile) return '';
+  const p=u.profile;
+  const bodyweight=['prancha','ponte-gluteo','barra-fixa-assistida','paralelas-assistidas','step-up','afundo-caminhando','abdominal-maquina','abdominal-cabo'];
+  if(bodyweight.includes(ex.id)) return 'Carga: peso do corpo'+(ex.id.includes('assistida')?' com assistência ajustada para fechar as reps com técnica':'')+' — comece leve e ajuste.';
+  const perHand=['supino-inclinado','desenvolvimento-halteres','supino-halteres','elevacao-lateral','rosca-martelo','agachamento-bulgaro','agachamento-goblet'];
+  const factor={'leg-press':0.9,'agachamento-hack':0.7,'agachamento-livre':0.5,'levantamento-terra':0.7,'terra-romeno':0.55,
+    'hip-thrust':0.6,'supino-reto':0.45,'supino-maquina':0.35,'supino-halteres':0.18,'supino-inclinado':0.16,
+    'desenvolvimento-halteres':0.12,'desenvolvimento-maquina':0.25,'remada-baixa':0.4,'remada-curvada-barra':0.45,
+    'remada-unilateral-maquina':0.25,'remada-articulada-maquina':0.35,'puxada-frontal':0.45,'crucifixo-maquina':0.25,
+    'crucifixo-cabo':0.12,'elevacao-lateral':0.06,'elevacao-lateral-cabo':0.08,'face-pull':0.15,'rosca-direta':0.18,
+    'rosca-cabo':0.18,'rosca-martelo':0.1,'triceps-corda':0.2,'triceps-maquina':0.25,'triceps-testa':0.18,
+    'cadeira-extensora':0.35,'mesa-flexora':0.3,'cadeira-flexora':0.3,'flexora-em-pe':0.15,'cadeira-abdutora':0.4,
+    'abducao-cabo':0.12,'panturrilha-pe':0.5,'panturrilha-sentado':0.35,'panturrilha-leg-press':0.8,'agachamento-bulgaro':0.12}[ex.id];
+  if(!factor) return '';
+  const levelMul=p.level==='iniciante'?0.7:(p.level==='avancado'?1.25:1);
+  const sexMul=p.sex==='f'?0.75:1;
+  const round25=v=>Math.max(2.5,Math.round(v/2.5)*2.5);
+  const base=p.weightKg*factor*levelMul*sexMul;
+  const low=round25(base*0.8), high=Math.max(low+2.5,round25(base*1.1));
+  const fmt=v=>String(v).replace('.',',');
+  return 'Carga inicial sugerida: ~'+fmt(low)+'–'+fmt(high)+' kg'+(perHand.includes(ex.id)?' por mão':' no total')+
+    ' (referência conservadora pelo seu peso e nível; máquinas variam — comece leve e ajuste para fechar as reps com técnica).';
 }
 function sanitizeCustomPlan(raw){
   if(!raw || typeof raw!=='object' || !Array.isArray(raw.days)) return null;
@@ -295,7 +566,8 @@ function sanitizeCustomPlan(raw){
     if(!d || !Array.isArray(d.exercises)) return;
     const exercises=[];
     d.exercises.slice(0,9).forEach(e=>{
-      if(!e || !EXERCISE_CATALOG[e.id]) return;
+      // Ficha do print só entra com exercício da biblioteca de vídeos.
+      if(!e || !EXERCISE_CATALOG[e.id] || EXERCISE_CATALOG[e.id].hasVideo===false) return;
       exercises.push({ id:e.id,
         sets:Math.min(6,Math.max(1,Number(e.sets)||3)),
         reps:String(e.reps||'10–12').slice(0,24),
@@ -315,7 +587,7 @@ function sanitizeCustomPlan(raw){
     source:'print', createdAt:raw.createdAt||new Date().toISOString(), days:days };
 }
 function customPlanDays(plan){
-  return plan.days.map(d=>({ id:d.id,label:d.label,title:d.title,focus:d.focus,
+  return plan.days.map(d=>({ id:d.id,label:d.label,title:d.title,focus:d.focus,kind:'',
     exercises:d.exercises.map(e=>planEx(e.id,e.sets,e.reps,e.rest,e.note)) }));
 }
 function activeCustomPlan(user){
@@ -330,26 +602,28 @@ function userDays(user){
   const custom=activeCustomPlan(user);
   if(custom) return customPlanDays(custom);
   const u=user||currentUser();
-  const goal=u && u.profile ? u.profile.goal : 'recomposicao';
-  return goalPlanDays(goal);
+  return generatedPlanDays(u && u.profile ? u.profile : null);
 }
 function cardioMinutesText(user){
   const custom=activeCustomPlan(user);
   if(custom) return String(custom.cardioMinutes);
   const u=user||currentUser();
-  if(isAdminUser(u)) return '15–20';
-  const goal=u && u.profile ? u.profile.goal : 'recomposicao';
-  return (GOAL_PLAN_INFO[goal]||GOAL_PLAN_INFO.recomposicao).cardio;
+  if(isAdminUser(u)) return '15–20'; // regra do Hiury: esteira 15-20 no fim de todo treino dele
+  const p=u&&u.profile?u.profile:{goal:'recomposicao',level:'intermediario'};
+  if(p.goal==='perder') return p.level==='iniciante'?'20–25':(p.level==='avancado'?'25–30':'20–30');
+  if(p.goal==='ganhar') return '10–15';
+  return '15–20';
 }
 function planSummary(user){
   const custom=activeCustomPlan(user);
   if(custom) return 'Ficha personalizada do print ('+custom.title+'): '+custom.days.map(d=>d.title).join(' → ')+
-    ', aquecimento no início e esteira '+custom.cardioMinutes+' min no fim. Vídeos da biblioteca em cada exercício.';
+    ', aquecimento no início e esteira '+custom.cardioMinutes+' min no fim. Vídeos da biblioteca em cada exercício. Trocar foco/nível não sobrescreve esta ficha.';
   const u=user||currentUser();
-  const goal=u && u.profile ? u.profile.goal : 'recomposicao';
-  const info=GOAL_PLAN_INFO[goal]||GOAL_PLAN_INFO.recomposicao;
-  return 'Ficha '+info.name+' em fila ('+userDays(u).map(d=>d.title).join(' → ')+'), '+info.desc+
-    '; aquecimento no início e esteira '+cardioMinutesText(u)+' min no fim.';
+  const p=u&&u.profile?u.profile:{goal:'recomposicao',level:'intermediario',frequency:4};
+  const info=GOAL_PLAN_INFO[p.goal]||GOAL_PLAN_INFO.recomposicao;
+  const division=p.frequency<=3?'full body':(p.frequency===4?'upper/lower':(p.frequency===5?'push/pull/legs + upper/lower':'push/pull/legs A/B'));
+  return 'Ficha '+planBadge(u)+' ('+division+'): '+userDays(u).map(d=>d.title).join(' → ')+'. '+info.desc+
+    '; exercícios escolhidos pelo foco e pelo nível, aquecimento no início e esteira '+cardioMinutesText(u)+' min no fim.';
 }
 function writeCustomPlanToStore(user,plan){
   try{
@@ -358,8 +632,26 @@ function writeCustomPlanToStore(user,plan){
     try{ st=JSON.parse(localStorage.getItem(key)||'{}')||{}; }catch(e){}
     if(plan) st.customPlan=plan; else delete st.customPlan;
     if(!st.queue || typeof st.queue!=='object') st.queue={nextIndex:0,history:[],postponements:[]};
-    st.queue.nextIndex=0;
+    // Preserva a posição da fila (só encaixa no tamanho novo da ficha).
+    const len=Math.max(1,userDays(Object.assign({},user,{customPlan:plan})).length);
+    st.queue.nextIndex=((st.queue.nextIndex||0)%len+len)%len;
     localStorage.setItem(key,JSON.stringify(st));
+  }catch(e){}
+}
+function clampQueueForUser(user){
+  // Troca de foco/nível/frequência regenera a ficha na hora, preservando
+  // registros e a posição da fila quando possível (módulo do novo tamanho).
+  try{
+    const len=Math.max(1,userDays(user).length);
+    const key=userStoreKey(user.id);
+    let st=null;
+    try{ st=JSON.parse(localStorage.getItem(key)||'null'); }catch(e){}
+    if(st && st.queue && Number.isInteger(st.queue.nextIndex)){
+      st.queue.nextIndex=((st.queue.nextIndex%len)+len)%len;
+      localStorage.setItem(key,JSON.stringify(st));
+    }
+    if(currentUser() && currentUser().id===user.id && typeof state!=='undefined' && state.queue)
+      state.queue.nextIndex=((state.queue.nextIndex%len)+len)%len;
   }catch(e){}
 }
 
@@ -450,6 +742,11 @@ const VIDEO_CREDIT = id =>
         ? 'Vídeo incorporado no app, gerado para esta ficha.'
       : 'Vídeo incorporado no app (toca aqui dentro, em loop). Fonte: biblioteca livre wger.de, autor Goulart, licença CC-BY-SA 4.0.';
 function exerciseVideo(ex){
+  if(ex.hasVideo===false){
+    // Sem vídeo na biblioteca: demonstração animada + passo a passo em texto.
+    // Nunca inventar vídeo nem mandar para link externo como substituto.
+    return demoSVG(ex.pattern||'press',ex.name).replace('</figcaption>',' · exercício sem vídeo na biblioteca ainda: siga o passo a passo abaixo</figcaption>');
+  }
   return '<figure class="demo"><video class="exercise-video" data-video="'+ex.id+'" muted loop playsinline controls preload="none" aria-label="Vídeo de execução: '+ex.name+'"></video>'+
     '<figcaption>'+VIDEO_CREDIT(ex.id)+'</figcaption></figure>';
 }
@@ -480,10 +777,7 @@ let queueNotice='';
 const $=s=>document.querySelector(s);
 
 function exSets(ex){
-  if(activeCustomPlan()) return ex.sets; // ficha do print já vem adaptada
-  const u=currentUser(); const level=u && u.profile ? u.profile.level : 'intermediario';
-  if(level==='iniciante') return Math.max(2, ex.sets-1);
-  if(level==='avancado') return ex.sets+1;
+  // Séries já vêm prontas da matriz foco x nível (v28) ou da ficha do print.
   return ex.sets;
 }
 function previousLoad(exId){
@@ -665,14 +959,14 @@ function renderWorkout(){
   const day=days.find(d=>d.id===selectedDay);
   const isNext=nextDay().id===selectedDay;
   $('#todayTitle').textContent=day.title;
-  $('#todayHint').textContent=day.focus+' · aquecimento no início, esteira '+cardioMinutesText()+' min no fim.';
+  $('#todayHint').textContent=planBadge()+' — '+day.focus+' Aquecimento no início, esteira '+cardioMinutesText()+' min no fim.';
   const _now=new Date(),_mon=new Date(_now.getFullYear(),_now.getMonth(),_now.getDate()-((_now.getDay()+6)%7));
   const _done=state.queue.history.filter(h=>h.date>=isoOf(_mon)).length;
   const _freq=(currentUser()&&currentUser().profile?currentUser().profile.frequency:4)||4;
   const _ring=$('#weekRing'); if(_ring){_ring.style.setProperty('--p',Math.min(100,_done/_freq*100)); $('#weekRingValue').textContent=Math.min(_done,_freq)+'/'+_freq;}
   const date=todayISO();
   const ds=dayState(date);
-  const warm=WARMUPS[day.id]||{title:'Aquecimento · '+day.title,items:[
+  const warm=day.warmup||WARMUPS[day.id]||{title:'Aquecimento · '+day.title,items:[
     'Geral leve: 3–5 min de esteira ou bike em ritmo leve (dá pra conversar).',
     'Mobilidade das articulações que o treino de hoje mais usa, 8–10 repetições por movimento.',
     'Ativação leve do primeiro grupo muscular, 1–2 séries bem leves.',
@@ -684,14 +978,21 @@ function renderWorkout(){
     warm.items.map((item,i)=>'<label class="meal"><input type="checkbox" data-warmup="'+i+'" '+(ds.warmup[warmKey(i)]?'checked':'')+'><span><p>'+item+'</p></span></label>').join('')+
     '</div></details>';
   const cardioMin=cardioMinutesText();
+  const _prof=currentUser()&&currentUser().profile;
+  const _bmi=_prof?_prof.weightKg/Math.pow(_prof.heightCm/100,2):0;
+  const _incline=isHiury()?'8–12%':(_bmi>=30?'5–8% caminhando, sem correr (baixo impacto para as articulações)':
+    (_prof&&_prof.goal==='ganhar'?'0–5%, leve, para não roubar recuperação do ganho de massa':
+    (_prof&&_prof.goal==='perder'&&_prof.level==='iniciante'?'5–10%':'8–12%')));
   const cardioHtml='<details class="exercise"><summary><div><h3>🏃 Cardio final · Esteira '+cardioMin+' min</h3><div class="meta">Sempre no final · '+cardioMin+' min</div></div><span class="badge">Fechar o treino</span></summary>'+
     '<div class="exercise-body">'+exerciseVideo(CARDIO)+
-    '<ol class="steps"><li>Primeiros 2 min: plano ou inclinação baixa, velocidade confortável (ex.: 4,5–5,5 km/h).</li><li>Depois suba a inclinação para 8–12% e ajuste a velocidade para esforço moderado: dá pra falar frases curtas, sem se segurar no painel.</li><li>Complete '+cardioMin+' min no total. Nos treinos de perna, se a perna estiver muito pesada, baixe a inclinação para 5–8% — mas não pule o cardio.</li><li>Último 1 min: reduza inclinação e velocidade para desacelerar.</li></ol>'+
+    '<ol class="steps"><li>Primeiros 2 min: plano ou inclinação baixa, velocidade confortável (ex.: 4,5–5,5 km/h).</li><li>Depois ajuste a inclinação para '+_incline+' e a velocidade para esforço moderado: dá pra falar frases curtas, sem se segurar no painel.</li><li>Complete '+cardioMin+' min no total. Nos treinos de perna, se a perna estiver muito pesada, baixe a inclinação — mas não pule o cardio.</li><li>Último 1 min: reduza inclinação e velocidade para desacelerar.</li></ol>'+
     '<p class="cue"><strong>Regra do seu plano:</strong> cardio na esteira no final de TODO treino, '+cardioMin+' min. É parte do treino, não opcional.</p>'+
     '<label class="meal"><input type="checkbox" data-cardio-done '+(ds.cardioDone?'checked':'')+'><span><h3>Cardio feito</h3><p>Marque ao terminar e registre os minutos.</p></span></label>'+
     '<div class="set-row"><strong>Min</strong><label>Minutos feitos<input type="number" min="0" max="120" inputmode="numeric" data-cardio-min value="'+(ds.cardioMin||'')+'" placeholder="'+cardioMin+'"></label><span></span><span></span></div>'+
     '</div></details>';
-  $('#workout').innerHTML=queueActionsHtml()+weekHtml()+calendarHtml()+warmupHtml+day.exercises.map((ex,idx)=>{
+  const planNotes=profilePlanNotes();
+  const planNotesHtml=planNotes.length?'<div class="cue"><strong>Sua ficha ('+planBadge()+'):</strong><br>'+planNotes.join('<br>')+'</div>':'';
+  $('#workout').innerHTML=queueActionsHtml()+weekHtml()+calendarHtml()+planNotesHtml+warmupHtml+day.exercises.map((ex,idx)=>{
     const prev=previousLoad(ex.id);
     const rows=Array.from({length:exSets(ex)},(_,i)=>{
       const key=date+'|'+ex.id+'|'+i; const v=state.sets[key]||{};
@@ -705,7 +1006,8 @@ function renderWorkout(){
       '<ol class="steps">'+ex.steps.map(s=>'<li>'+s+'</li>').join('')+'</ol>'+
       (ex.note?'<p class="cue"><strong>Do seu plano:</strong> '+ex.note+'</p>':'')+
       '<p class="cue"><strong>Dica:</strong> '+ex.cue+'</p><p class="muted"><strong>Se estiver ocupado:</strong> '+ex.alt+'</p>'+
-      (prev?'<p class="prev">Última carga registrada: <strong>'+prev+' kg</strong>. Tente igualar ou passar.</p>':'')+
+      (prev?'<p class="prev">Última carga registrada: <strong>'+prev+' kg</strong>. Tente igualar ou passar.</p>'
+        :(suggestedLoadText(ex)?'<p class="prev">'+suggestedLoadText(ex)+'</p>':''))+
       '<div class="sets">'+rows+'</div>'+
       (ex.rest?'<div class="quick"><button type="button" data-start-rest="'+ex.rest+'">Iniciar descanso de '+ex.rest+'s</button></div>':'')+
       '</div></details>';
@@ -1073,7 +1375,9 @@ function coachProfilePayload(user){
   const p=u.profile, g=userGoals();
   return { name:u.displayName, age:p.age, heightCm:p.heightCm, weightKg:p.weightKg, sex:p.sex,
     goal:GOAL_LABELS[p.goal]||p.goal, level:LEVEL_LABELS[p.level]||p.level, frequency:p.frequency,
-    injury:p.injury||'', goals:g, isAdmin:isAdminUser(u) };
+    injury:p.injury||'', goals:g, isAdmin:isAdminUser(u),
+    plan:(planBadge(u)+': '+userDays(u).map(d=>d.title+' ['+d.exercises.map(e=>e.name).join(', ')+']').join(' → ')+
+      '; esteira '+cardioMinutesText(u)+' min no fim de todo treino').slice(0,900) };
 }
 async function sendChat(){
   if(chatBusy) return;
@@ -1239,7 +1543,7 @@ function enterApp(){
   clearPendingPhoto();
   selectedDay=nextDay().id;
   hideAuth();
-  const sub=$('#brandSub'); if(sub) sub.textContent=firstName()+' · '+(activeCustomPlan()?'Ficha do print':(GOAL_PLAN_INFO[u.profile.goal]||{}).name||'Upper/Lower');
+  const sub=$('#brandSub'); if(sub) sub.textContent=firstName()+' · '+planBadge(u);
   renderAll();
 }
 function logout(){
@@ -1371,11 +1675,9 @@ function readAdminProfile(){
 }
 function goalsPreviewText(profile){
   const g=computeGoals(profile);
-  const info=GOAL_PLAN_INFO[profile.goal]||GOAL_PLAN_INFO.recomposicao;
   return 'Metas que ele vai receber: ~'+g.kcal.toLocaleString('pt-BR')+' kcal/dia · '+g.protein+' g de proteína · '+
-    (g.waterMl/1000).toLocaleString('pt-BR')+' L de água · '+g.steps.toLocaleString('pt-BR')+' passos · ficha '+
-    info.name+' ('+info.desc+'), esteira '+info.cardio+' min, '+profile.frequency+'x/semana ('+
-    (LEVEL_LABELS[profile.level]||profile.level).toLowerCase()+').';
+    (g.waterMl/1000).toLocaleString('pt-BR')+' L de água · '+g.steps.toLocaleString('pt-BR')+' passos. '+
+    planSummary({profile:profile,customPlan:null});
 }
 function updateAdminPreview(){
   const box=$('#adminGoalPreview'); if(!box) return;
@@ -1392,7 +1694,7 @@ function renderProfile(){
     (p?'<li>'+p.age+' anos, '+(p.heightCm/100).toLocaleString('pt-BR',{minimumFractionDigits:2})+' m, '+String(p.weightKg).replace('.',',')+' kg · '+esc(GOAL_LABELS[p.goal]||p.goal)+' · '+esc(LEVEL_LABELS[p.level]||p.level)+' · '+p.frequency+'x/semana.</li>'+
        (p.injury?'<li>Observação: '+esc(p.injury)+'</li>':''):'<li>Perfil ainda não preenchido.</li>')+
     '<li>Metas: ~'+g.kcal.toLocaleString('pt-BR')+' kcal/dia, '+g.protein+' g de proteína, '+(g.waterMl/1000).toLocaleString('pt-BR')+' L de água, '+g.steps.toLocaleString('pt-BR')+' passos.</li>'+
-    '<li>'+esc(planSummary())+(p&&p.level==='iniciante'&&!activeCustomPlan()?' Séries reduzidas por ser iniciante.':'')+(p&&p.level==='avancado'&&!activeCustomPlan()?' Séries extras por ser avançado.':'')+'</li>'+
+    '<li>'+esc(planSummary())+'</li>'+
     '<li>Se em 2–3 semanas a média de peso/cintura não andar na direção do objetivo, ajuste ~150 kcal e reavalie.</li></ul>'+
     (u.mustChangePassword?'<p class="muted" style="font-size:.85rem">🔐 Você ainda está com a senha inicial. Quando quiser, toque em “Trocar senha inicial agora” — não é obrigatório para usar o app.</p>':'')+
     '<div class="quick"><button type="button" id="editProfileBtn">Editar perfil e metas</button>'+
@@ -1420,7 +1722,7 @@ function renderAdmin(){
     const isMe=u.id===me.id;
     return '<div class="admin-user"><div class="admin-user-head"><strong>'+esc(u.displayName)+'</strong>'+
       '<span>@'+esc(u.username)+' · '+(u.role==='admin'?'admin':'teste')+' · '+(u.active===false?'desativado':'ativo')+
-      (u.profile?' · '+u.profile.age+' anos · '+(u.profile.heightCm/100).toLocaleString('pt-BR',{minimumFractionDigits:2})+' m · '+String(u.profile.weightKg).replace('.',',')+' kg · '+esc(GOAL_LABELS[u.profile.goal]||u.profile.goal):' · sem perfil (edite abaixo)')+'</span></div>'+
+      (u.profile?' · '+u.profile.age+' anos · '+(u.profile.heightCm/100).toLocaleString('pt-BR',{minimumFractionDigits:2})+' m · '+String(u.profile.weightKg).replace('.',',')+' kg · '+esc(planBadge(u)):' · sem perfil (edite abaixo)')+'</span></div>'+
       '<details><summary>Editar dados / senha / link de convite</summary>'+
       '<label>Nome<input type="text" data-admin-name="'+u.id+'" value="'+esc(u.displayName)+'"></label>'+
       (u.role!=='admin' ?
@@ -1466,13 +1768,14 @@ function renderAdmin(){
         level:val('level'), frequency:Number(val('freq')), injury:val('injury').trim() });
       if(!profile){ alert('Confira idade (12–100), altura em cm (120–230) e peso em kg (35–300) de '+u.displayName+'.'); return; }
       u.profile=profile; u.goals=computeGoals(profile);
+      clampQueueForUser(u); // ficha regenera pelo novo foco/nível, registros e fila preservados
     }
     if(passEl && passEl.value){
       if(passEl.value.length<6){ alert('A senha precisa ter pelo menos 6 caracteres.'); return; }
       const {salt,hash}=await hashPassword(passEl.value);
       u.salt=salt; u.hash=hash; if(u.id!==me.id) u.mustChangePassword=true;
     }
-    saveAuth(); renderProfile(); alert('Usuário atualizado.'+(u.profile&&u.role!=='admin'?' '+goalsPreviewText(u.profile)+' Gere um novo link para ele receber os dados atualizados.':''));
+    saveAuth(); renderProfile(); alert('Usuário atualizado.'+(u.profile&&u.role!=='admin'?' '+goalsPreviewText(u.profile)+(u.customPlan?' Atenção: ele tem ficha do print aprovada, que continua mandando sobre a ficha por foco/nível até você removê-la.':'')+' Gere um novo link para ele receber os dados atualizados.':''));
   }));
   list.querySelectorAll('[data-admin-invite]').forEach(b=>b.addEventListener('click',async()=>{
     const u=auth.users.find(x=>x.id===b.dataset.adminInvite); if(!u) return;
@@ -1542,6 +1845,7 @@ function wireAuth(){
       showGuestLogin(result.user,result);
     }catch(err){ authMsg(err.message||'Convite inválido.'); }
   });
+
   document.querySelectorAll('.invite-request-form').forEach(form=>{
     form.addEventListener('submit',e=>{
       e.preventDefault();
@@ -1593,13 +1897,14 @@ function wireAuth(){
     const name=$('#obName').value.trim(); if(name) u.displayName=name;
     const firstTime=!u.profile;
     u.profile=profile; u.goals=computeGoals(profile); saveAuth();
+    clampQueueForUser(u); // trocar foco/nível/frequência regenera a ficha na hora
     if(firstTime){
       state=defaultState();
       if(!state.weights.length) state.weights=[{date:todayISO(),kg:profile.weightKg,waist:null}];
       saveState();
     }
     enterApp();
-    alert('Plano criado, '+firstName()+'! Metas: '+u.goals.kcal.toLocaleString('pt-BR')+' kcal · '+u.goals.protein+' g de proteína · '+(u.goals.waterMl/1000).toLocaleString('pt-BR')+' L de água · '+u.goals.steps.toLocaleString('pt-BR')+' passos. '+planSummary()+' Dieta na aba Dieta.');
+    alert('Plano '+(firstTime?'criado':'atualizado')+', '+firstName()+'! Metas: '+u.goals.kcal.toLocaleString('pt-BR')+' kcal · '+u.goals.protein+' g de proteína · '+(u.goals.waterMl/1000).toLocaleString('pt-BR')+' L de água · '+u.goals.steps.toLocaleString('pt-BR')+' passos. '+planSummary()+(activeCustomPlan()?' Sua ficha do print continua mandando sobre a ficha por foco/nível.':'')+' Dieta na aba Dieta.');
   });
   const create=$('#adminCreateForm');
   if(create){
@@ -1739,7 +2044,7 @@ async function handlePrintFiles(userId){
     for(const it of sel){
       photos.push(await compressPhoto(it.file,{maxDim:1024,quality:sel.length>10?0.75:0.82}));
     }
-    const ids=Object.keys(EXERCISE_CATALOG).join(', ');
+    const ids=Object.keys(EXERCISE_CATALOG).filter(id=>EXERCISE_CATALOG[id].hasVideo!==false).join(', ');
     const prompt='Estes são '+sel.length+' print(s) da ficha de treino atual de '+target.displayName+
       ' (foco: '+(GOAL_LABELS[target.profile.goal]||target.profile.goal)+', nível '+(LEVEL_LABELS[target.profile.level]||target.profile.level)+
       ', '+target.profile.frequency+'x/semana), na ordem enviada. Leia TODOS os prints juntos como partes da mesma ficha: junte os dias/exercícios, sem duplicar exercício ou dia repetido entre prints, preserve a divisão de dias e adapte séries, repetições, descanso e cardio ao foco dela/dele, incrementando onde fizer sentido. '+
@@ -1789,18 +2094,18 @@ wireAuth();
 if(!handleInviteFromUrl()) enterApp();
 window.addEventListener('hashchange',()=>{ handleInviteFromUrl(); });
 
-const APP_VERSION='v27 BemVivIA';
+const APP_VERSION='v28 BemVivIA';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v27')) return;
+    if(sessionStorage.getItem('sw-reloaded-v28')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v27','1');
+    sessionStorage.setItem('sw-reloaded-v28','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=27',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=28',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
