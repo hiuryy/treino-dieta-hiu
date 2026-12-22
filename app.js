@@ -1,5 +1,5 @@
 'use strict';
-/* BoraTreInAr - PWA standalone, dados locais (localStorage). */
+/* BemVivIA - PWA standalone, dados locais (localStorage). */
 
 /* ---------- Contas locais, login e gestão (v18) ----------
    Honestidade de arquitetura: as contas vivem NESTE aparelho/navegador
@@ -91,7 +91,7 @@ function inviteLinkFor(user){
   return base + '#convite=' + inviteCodeFor(user);
 }
 function inviteMessageFor(user, password){
-  return 'Oi, ' + String(user.displayName).split(' ')[0] + '! Te cadastrei no BoraTreInAr 💪 Abre este link:\n' +
+  return 'Oi, ' + String(user.displayName).split(' ')[0] + '! Te cadastrei no BemVivIA 💪 Abre este link:\n' +
     inviteLinkFor(user) + '\nLogin: ' + user.username +
     (password ? '\nSenha inicial: ' + password : '\nSenha inicial: a que eu te passar') +
     '\nÉ só entrar com login e senha — teu plano já está pronto. O app vai pedir para você trocar a senha inicial, mas dá para fazer depois.';
@@ -811,7 +811,7 @@ $('#installBtn').addEventListener('click',async()=>{
   $('#installStatus').textContent=choice.outcome==='accepted'?'Instalando… abra pelo ícone novo na tela inicial.':'Instalação cancelada. Você pode instalar depois pelos três pontinhos do Chrome.';
   deferredInstall=null; $('#installBtn').hidden=true;
 });
-window.addEventListener('appinstalled',()=>{ $('#installStatus').textContent='App instalado. Abra pelo ícone “BoraTreInAr” na tela inicial.'; $('#installBtn').hidden=true; });
+window.addEventListener('appinstalled',()=>{ $('#installStatus').textContent='App instalado. Abra pelo ícone “BemVivIA” na tela inicial.'; $('#installBtn').hidden=true; });
 if(window.matchMedia('(display-mode: standalone)').matches){ $('#installStatus').textContent='Você já está usando o app instalado, em tela cheia.'; }
 
 
@@ -831,8 +831,8 @@ function coachQuick(){
 function coachGreeting(){
   const g=userGoals(), nome=firstName();
   return {
-    nutri: 'Oi, '+nome+'! Sou sua Nutricionista IA do BoraTreInAr. Pergunte sobre refeições ou mande a foto do prato que eu estimo calorias e macros item a item e encaixo nas suas metas ('+g.kcal.toLocaleString('pt-BR')+' kcal · '+g.protein+' g de proteína).',
-    personal: 'Bora, '+nome+'! Sou seu Personal IA do BoraTreInAr. Pergunte sobre técnica, carga e troca de exercício — ou toque em “📷 Foto do equipamento”, mande a foto da máquina e eu explico como executar, com vídeo da sua ficha quando o exercício corresponder.'
+    nutri: 'Oi, '+nome+'! Sou sua Nutricionista IA do BemVivIA. Pergunte sobre refeições ou mande a foto do prato que eu estimo calorias e macros item a item e encaixo nas suas metas ('+g.kcal.toLocaleString('pt-BR')+' kcal · '+g.protein+' g de proteína).',
+    personal: 'Bora, '+nome+'! Sou seu Personal IA do BemVivIA. Pergunte sobre técnica, carga e troca de exercício — ou toque em “📷 Foto do equipamento”, mande a foto da máquina e eu explico como executar, com vídeo da sua ficha quando o exercício corresponder.'
   };
 }
 const printProposals={}; // userId -> {plan} | {error} | {loading:true} (declarado antes do init: renderProfile usa no primeiro enterApp)
@@ -1636,14 +1636,14 @@ wireAuth();
 enterApp();
 handleInviteFromUrl();
 
-const APP_VERSION='v22 BoraTreInAr';
+const APP_VERSION='v23 BemVivIA';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v22')) return;
+    if(sessionStorage.getItem('sw-reloaded-v23')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v22','1');
+    sessionStorage.setItem('sw-reloaded-v23','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{

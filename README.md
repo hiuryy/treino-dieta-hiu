@@ -1,4 +1,4 @@
-# BoraTreInAr — PWA standalone
+# BemVivIA — PWA standalone
 
 App instalável de verdade (PWA), fora de qualquer artefato: ficha Upper/Lower 4x/semana na Academia Gaviões, vídeos reais de execução incorporados dentro do app, pré-baixados para uso offline (biblioteca livre wger.de CC-BY-SA 4.0, Wikimedia Commons domínio público e 4 gerados para a ficha; sem vídeo do YouTube), registro de séries/carga, peso/cintura e checklist de dieta. Tudo é salvo no aparelho, em `localStorage`; não há servidor, conta nem envio de dados.
 
@@ -25,7 +25,7 @@ python3 -m http.server 8000
 
 Abra `http://localhost:8000` no Chrome. Em DevTools → Application, confira:
 
-- **Manifest**: “BoraTreInAr”, ícones sem erro, `display: standalone`.
+- **Manifest**: “BemVivIA”, ícones sem erro, `display: standalone`.
 - **Service Workers**: `sw.js` ativo; em **Cache Storage**, o cache `treino-dieta-hiu-v2` com o app shell.
 - Recarregue com a rede desligada (DevTools → Network → Offline): o app deve abrir do cache.
 - O botão **Instalar app** aparece quando o Chrome dispara `beforeinstallprompt` (em localhost e em HTTPS).
@@ -41,7 +41,7 @@ Nada foi publicado ainda; estes são os passos para quando o Hiury autorizar e t
    cd treino-dieta-pwa
    git init
    git add .
-   git commit -m "BoraTreInAr PWA"
+   git commit -m "BemVivIA PWA"
    git branch -M main
    git remote add origin https://github.com/SEU-USUARIO/treino-dieta-pwa.git
    git push -u origin main
@@ -49,7 +49,7 @@ Nada foi publicado ainda; estes são os passos para quando o Hiury autorizar e t
 
 3. No GitHub: **Settings → Pages → Build and deployment → Source: Deploy from a branch**, branch `main`, pasta `/ (root)`. Salve.
 4. Aguarde a URL `https://SEU-USUARIO.github.io/treino-dieta-pwa/` ficar no ar (HTTPS, requisito de PWA).
-5. No celular, abra essa URL no **Chrome**, toque em **Instalar app** (no app ou nos três pontinhos do Chrome). O ícone “BoraTreInAr” vai para a tela inicial e abre em tela cheia, sem baixar o app da Muse.
+5. No celular, abra essa URL no **Chrome**, toque em **Instalar app** (no app ou nos três pontinhos do Chrome). O ícone “BemVivIA” vai para a tela inicial e abre em tela cheia, sem baixar o app da Muse.
 6. Abra uma vez com internet para o service worker guardar o cache; depois funciona offline na academia.
 
 ### Atualizações futuras
@@ -109,3 +109,8 @@ Ao mudar arquivos, suba o número da versão do cache em `sw.js` (`treino-dieta-
 - Causa do bug: ao reabrir o app já logado, `enterApp()` rodava no meio do `app.js`, antes de `const printProposals` ser inicializada. O `renderProfile()` quebrava (TDZ), o card de Perfil nunca era montado (sem botão Sair) e o `renderAdmin()` nunca era chamado (Gestão escondida) — mesmo logado como admin.
 - Correção: init (`wireCoach/wireAuth/enterApp/handleInviteFromUrl`) movido para o fim do arquivo, `printProposals` declarado antes do init, `renderAll()` isola cada seção com try/catch e admin reconhecido pela flag da conta (`role:'admin'`/`isAdmin`), nunca pelo nome/login. Gestão visível só para admin; Sair visível para todos.
 - Aba Perfil reordenada: Perfil e metas → Gestão (admin) → Instalar.
+
+## v23 — novo nome: BemVivIA
+
+- O app foi renomeado de BoraTreInAr para **BemVivIA** (bem-viver + **IA** em destaque): título da página, manifest (`name`/`short_name`), cabeçalho, login/gestão, convite e textos/prompts do Coach. O ícone **B** com selo **IA** foi mantido.
+- URL e repositório **não mudaram** (`hiuryy/treino-dieta-hiu`, https://hiuryy.github.io/treino-dieta-hiu/); contas, dados locais, convites `TREINO1.`/`TREINO2.` e chaves internas de `localStorage` continuam válidos. O Worker continua `treino-hiu-coach` (só os prompts mudaram de nome).

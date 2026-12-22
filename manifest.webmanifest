@@ -5,7 +5,7 @@
     "fitness",
     "lifestyle"
   ],
-  "description": "BoraTreInAr: treino Upper/Lower, dieta e Coach IA (Nutricionista + Personal) para perder gordura e ganhar massa magra.",
+  "description": "BemVivIA: treino Upper/Lower, dieta e Coach IA (Nutricionista + Personal) para perder gordura e ganhar massa magra.",
   "display": "standalone",
   "icons": [
     {
@@ -40,10 +40,10 @@
     }
   ],
   "lang": "pt-BR",
-  "name": "BoraTreInAr",
+  "name": "BemVivIA",
   "orientation": "portrait",
   "scope": ".",
-  "short_name": "BoraTreInAr",
+  "short_name": "BemVivIA",
   "start_url": ".",
   "theme_color": "#0f172a"
 }
