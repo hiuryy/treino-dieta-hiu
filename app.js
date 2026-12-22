@@ -4,7 +4,7 @@ const GOALS = { kcal: 2550, protein: 185, waterMl: 3300, steps: 9000 };
 const STORE_KEY = 'treino-dieta-hiu-v1';
 
 const DAYS = [
-  { id:'seg', label:'Seg', title:'Upper A · Força', focus:'Peito, costas, ombros e braços com cargas mais altas', exercises:[
+  { id:'seg', label:'1º da fila', title:'Upper A · Força', focus:'Peito, costas, ombros e braços com cargas mais altas', exercises:[
     { id:'supino-reto', name:'Supino reto com barra', sets:4, reps:'6–8', rest:120, pattern:'press', cue:'Pés firmes, escápulas presas no banco; barra desce no meio do peito.', steps:['Deite com olhos sob a barra e pegada um pouco mais larga que os ombros.','Retire a barra e desça controlando até tocar levemente o peito.','Empurre para cima e levemente para trás, sem tirar o quadril do banco.'], alt:'Supino com halteres ou máquina articulada.' },
     { id:'remada-baixa', name:'Remada baixa na polia (triângulo)', sets:4, reps:'8', rest:120, pattern:'row', cue:'Peito aberto; puxe para o umbigo apertando as escápulas, sem jogar o tronco.', steps:['Sente com joelhos levemente flexionados e pegue o triângulo.','Puxe os cotovelos para trás até encostar no abdômen.','Volte devagar até alongar as costas, sem arredondar.'], alt:'Remada máquina ou remada curvada com barra.' },
     { id:'desenvolvimento-halteres', name:'Desenvolvimento com halteres', sets:3, reps:'8–10', rest:90, pattern:'overhead', cue:'Não arqueie a lombar; suba até quase estender os cotovelos.', steps:['Sente com encosto e halteres na altura das orelhas.','Empurre para cima até os halteres quase se tocarem.','Desça controlando até a linha das orelhas.'], alt:'Desenvolvimento na máquina.' },
@@ -12,7 +12,7 @@ const DAYS = [
     { id:'rosca-direta', name:'Rosca direta', sets:2, reps:'10–12', rest:60, pattern:'curl', cue:'Cotovelos colados no corpo; sem balançar o tronco.', steps:['Segure a barra com palmas para cima.','Flexione os cotovelos subindo a barra até o peito.','Desça em 2–3 segundos até quase estender.'], alt:'Rosca com halteres ou no cabo.' },
     { id:'triceps-corda', name:'Tríceps na corda', sets:2, reps:'10–12', rest:60, pattern:'triceps', cue:'Abra a corda no final e trave 1 segundo.', steps:['Cotovelos junto ao corpo e tronco levemente inclinado.','Estenda os braços empurrando a corda para baixo e para fora.','Volte devagar até o antebraço passar um pouco da paralela.'], alt:'Tríceps na barra reta ou máquina.' }
   ]},
-  { id:'ter', label:'Ter', title:'Lower A · Quadríceps', focus:'Pernas com foco em quadríceps e panturrilha', exercises:[
+  { id:'ter', label:'2º da fila', title:'Lower A · Quadríceps', focus:'Pernas com foco em quadríceps e panturrilha', exercises:[
     { id:'agachamento-livre', name:'Agachamento livre com barra', sets:4, reps:'6–8', rest:150, pattern:'squat', cue:'Joelhos acompanham a ponta dos pés; peito aberto o tempo todo.', steps:['Pés na largura dos ombros, pontas levemente para fora.','Desça empurrando o quadril para trás e os joelhos para fora.','Suba empurrando o chão, sem deixar os joelhos caírem para dentro.'], alt:'Agachamento no smith ou hack machine.' },
     { id:'leg-press', name:'Leg press 45°', sets:3, reps:'10', rest:120, pattern:'legpress', cue:'Não trave os joelhos e não tire o quadril do banco.', steps:['Pés no meio da plataforma, largura dos ombros.','Desça até cerca de 90° de joelho, controlando.','Empurre sem estender totalmente os joelhos.'], alt:'Agachamento goblet ou cadeira extensora.' },
     { id:'cadeira-extensora', name:'Cadeira extensora', sets:3, reps:'12', rest:75, pattern:'kneeext', cue:'Segure 1 segundo no topo apertando o quadríceps.', steps:['Ajuste o encosto e o rolo logo acima do tornozelo.','Estenda os joelhos até quase travar.','Desça devagar sem deixar o peso bater.'], alt:'Afundo ou leg press com pés baixos.' },
@@ -20,7 +20,7 @@ const DAYS = [
     { id:'panturrilha-pe', name:'Panturrilha em pé', sets:4, reps:'12–15', rest:60, pattern:'calf', cue:'Amplitude total: alongue embaixo e aperte em cima.', steps:['Pontas dos pés no degrau, calcanhares livres.','Desça devagar até alongar bem.','Suba o máximo que conseguir e segure 1 segundo.'], alt:'Panturrilha no leg press.' },
     { id:'prancha', name:'Prancha abdominal', sets:3, reps:'40s', rest:60, pattern:'plank', cue:'Corpo em linha reta; aperte glúteos e abdômen.', steps:['Antebraços no chão, cotovelos sob os ombros.','Estenda as pernas e alinhe cabeça, costas e calcanhares.','Respire curto sem deixar o quadril cair.'], alt:'Prancha com joelhos apoiados.' }
   ]},
-  { id:'qui', label:'Qui', title:'Upper B · Hipertrofia', focus:'Volume para peito, costas, ombros e braços', exercises:[
+  { id:'qui', label:'3º da fila', title:'Upper B · Hipertrofia', focus:'Volume para peito, costas, ombros e braços', exercises:[
     { id:'supino-inclinado', name:'Supino inclinado com halteres', sets:3, reps:'10', rest:90, pattern:'press', cue:'Banco a 30–45°; halteres descem ao lado do peito alto.', steps:['Sente no banco inclinado com halteres sobre as coxas.','Suba os halteres e empurre até quase estender.','Desça controlando até sentir alongar o peito.'], alt:'Supino inclinado na máquina ou smith.' },
     { id:'remada-unilateral-maquina', name:'Remada unilateral na máquina', sets:3, reps:'12 por lado', rest:90, pattern:'row', cue:'Aperte a escápula no final, sem girar o tronco.', steps:['Ajuste o banco e apoie o peito, pegada neutra.','Puxe o cotovelo para trás até passar do tronco.','Volte devagar até alongar as costas e troque de lado.'], alt:'Remada baixa no cabo ou unilateral com halter.' },
     { id:'crucifixo-maquina', name:'Crucifixo na máquina (peck deck)', sets:3, reps:'12–15', rest:75, pattern:'fly', cue:'Cotovelos levemente flexionados; pense em abraçar, não em empurrar.', steps:['Ajuste o banco com as mãos na altura do peito.','Feche os braços à frente apertando o peito.','Abra devagar até alongar sem forçar o ombro.'], alt:'Crucifixo no cabo ou com halteres.' },
@@ -29,7 +29,7 @@ const DAYS = [
     { id:'triceps-testa', name:'Tríceps testa', sets:3, reps:'12', rest:60, pattern:'triceps', cue:'Cotovelos apontando para cima e parados; só o antebraço mexe.', steps:['Deite segurando a barra/halteres acima do peito.','Flexione os cotovelos descendo até perto da testa.','Estenda de volta sem abrir os cotovelos.'], alt:'Tríceps na corda ou francês sentado.' },
     { id:'face-pull', name:'Face pull no cabo', sets:2, reps:'15', rest:60, pattern:'row', cue:'Puxe para o rosto com cotovelos altos; ótimo para postura.', steps:['Corda na altura do rosto, pegada por cima.','Puxe separando as mãos em direção às orelhas.','Volte devagar mantendo os ombros longe das orelhas.'], alt:'Crucifixo inverso na máquina.' }
   ]},
-  { id:'sex', label:'Sex', title:'Lower B · Glúteos/posterior', focus:'Posterior, glúteos, panturrilha e cardio', exercises:[
+  { id:'sex', label:'4º da fila', title:'Lower B · Glúteos/posterior', focus:'Posterior, glúteos, panturrilha e cardio', exercises:[
     { id:'terra-romeno', name:'Terra romeno com barra', sets:4, reps:'8', rest:150, pattern:'hinge', cue:'Quadril vai para trás; barra colada nas pernas o tempo todo.', steps:['Segure a barra na largura dos ombros, joelhos levemente flexionados.','Empurre o quadril para trás descendo a barra rente às coxas.','Quando alongar o posterior, empurre o quadril para frente para subir.'], alt:'Terra romeno com halteres ou stiff na máquina.' },
     { id:'hip-thrust', name:'Hip thrust com barra (elevação pélvica)', sets:3, reps:'10', rest:120, pattern:'hipthrust', cue:'Queixo recolhido e aperto de glúteo por 1 segundo no topo.', steps:['Costas apoiadas no banco, barra sobre o quadril com proteção.','Empurre pelos calcanhares até o tronco alinhar com as coxas.','Desça controlando sem relaxar totalmente embaixo.'], alt:'Elevação pélvica na máquina ou ponte de glúteo.' },
     { id:'mesa-flexora', name:'Mesa flexora', sets:3, reps:'12', rest:75, pattern:'legcurl', cue:'Quadril colado no banco; sem levantar o bumbum.', steps:['Ajuste o rolo logo acima dos calcanhares.','Flexione os joelhos trazendo o rolo em direção ao glúteo.','Volte devagar até quase estender.'], alt:'Cadeira flexora ou flexora em pé.' },
@@ -73,9 +73,16 @@ const MEALS = [
 
 /* ---------- Estado local ---------- */
 function todayISO(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function ensureQueue(st){
+  if(!st.queue || typeof st.queue!=='object') st.queue={nextIndex:0,history:[],postponements:[]};
+  if(!Number.isInteger(st.queue.nextIndex) || st.queue.nextIndex<0 || st.queue.nextIndex>=DAYS.length) st.queue.nextIndex=0;
+  if(!Array.isArray(st.queue.history)) st.queue.history=[];
+  if(!Array.isArray(st.queue.postponements)) st.queue.postponements=[];
+  return st;
+}
 function loadState(){
-  try{ const raw=localStorage.getItem(STORE_KEY); if(raw) return Object.assign({sets:{},days:{},weights:[{date:todayISO(),kg:93,waist:null}]},JSON.parse(raw)); }catch(e){}
-  return {sets:{},days:{},weights:[{date:todayISO(),kg:93,waist:null}]};
+  try{ const raw=localStorage.getItem(STORE_KEY); if(raw) return ensureQueue(Object.assign({sets:{},days:{},weights:[{date:todayISO(),kg:93,waist:null}]},JSON.parse(raw))); }catch(e){}
+  return ensureQueue({sets:{},days:{},weights:[{date:todayISO(),kg:93,waist:null}]});
 }
 let state=loadState();
 function saveState(){ try{ localStorage.setItem(STORE_KEY,JSON.stringify(state)); }catch(e){} }
@@ -144,8 +151,8 @@ function wireVideos(){
 }
 
 /* ---------- Treino ---------- */
-const weekdayToDay={1:'seg',2:'ter',4:'qui',5:'sex'};
-let selectedDay=weekdayToDay[new Date().getDay()]||'seg';
+let selectedDay=DAYS[state.queue.nextIndex].id;
+let queueNotice='';
 const $=s=>document.querySelector(s);
 
 function previousLoad(exId){
@@ -153,16 +160,93 @@ function previousLoad(exId){
   for(const k of keys){ const v=state.sets[k]; if(v && v.load) return v.load; }
   return null;
 }
+
+/* ---------- Fila de treinos (sem dia fixo, vale os 7 dias) ---------- */
+function nextDay(){ return DAYS[state.queue.nextIndex]; }
+function queueOrder(){ return DAYS.map((_,i)=>DAYS[(state.queue.nextIndex+i)%DAYS.length]); }
+function isoOf(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function markDone(){
+  const day=nextDay(); const now=new Date();
+  state.queue.history.push({dayId:day.id,title:day.title,date:todayISO(),completedAt:now.toISOString()});
+  state.queue.nextIndex=(state.queue.nextIndex+1)%DAYS.length;
+  selectedDay=nextDay().id;
+  queueNotice='✅ '+day.title+' marcado como feito. Próximo da fila: '+nextDay().title+'.';
+  saveState(); renderWorkout(); window.scrollTo({top:0,behavior:'smooth'});
+  if(navigator.vibrate) navigator.vibrate([80,40,80]);
+}
+function postpone(){
+  const day=nextDay(); const date=todayISO();
+  if(!state.queue.postponements.some(p=>p.dayId===day.id && p.date===date)){
+    state.queue.postponements.push({dayId:day.id,title:day.title,date:date,at:new Date().toISOString()});
+  }
+  selectedDay=day.id;
+  queueNotice='⏭️ Não foi hoje, sem problema: '+day.title+' continua sendo o próximo treino, para amanhã ou para o próximo dia que você treinar — sábado e domingo também valem. Nenhum treino se perde.';
+  saveState(); renderWorkout(); window.scrollTo({top:0,behavior:'smooth'});
+}
+function undoDone(){
+  const last=state.queue.history.pop(); if(!last) return;
+  const idx=DAYS.findIndex(d=>d.id===last.dayId);
+  if(idx>=0) state.queue.nextIndex=idx;
+  selectedDay=nextDay().id;
+  queueNotice='↩️ Desfeito: '+last.title+' voltou a ser o próximo treino da fila.';
+  saveState(); renderWorkout(); window.scrollTo({top:0,behavior:'smooth'});
+}
+function makeNext(dayId){
+  const idx=DAYS.findIndex(d=>d.id===dayId); if(idx<0) return;
+  state.queue.nextIndex=idx; selectedDay=dayId;
+  queueNotice='🔀 Próximo treino trocado manualmente para: '+nextDay().title+'. A fila segue a partir dele.';
+  saveState(); renderWorkout();
+}
+function weekHtml(){
+  const now=new Date(); const monday=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const dow=(now.getDay()+6)%7; monday.setDate(monday.getDate()-dow);
+  const names=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+  const cells=names.map((name,i)=>{
+    const d=new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()+i);
+    const iso=isoOf(d);
+    const done=state.queue.history.filter(h=>h.date===iso);
+    const post=state.queue.postponements.filter(p=>p.date===iso);
+    let inner='';
+    if(done.length) inner+=done.map(h=>'<div class="done">✅ '+h.title+'</div>').join('');
+    if(post.length) inner+=post.map(p=>'<div class="post">⏭️ adiado: '+p.title+'</div>').join('');
+    if(!inner) inner='<div class="empty">—</div>';
+    return '<div class="week-day'+(iso===todayISO()?' today':'')+'"><strong>'+name+' '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+(iso===todayISO()?' · hoje':'')+'</strong>'+inner+'</div>';
+  }).join('');
+  const order=queueOrder().map((d,i)=>'<span class="'+(i===0?'next':'')+'">'+(i===0?'▶ próximo: ':'depois: ')+d.title+'</span>').join('');
+  return '<div class="card"><h2>Sua semana (seg a dom)</h2>'+
+    '<p class="muted">Sem dia fixo: você treina no dia que conseguir — <strong>sábado e domingo também valem</strong>. A fila anda só quando você marca “feito”; se não foi hoje, o mesmo treino fica para o próximo dia e nenhum se perde.</p>'+
+    '<div class="week-grid">'+cells+'</div>'+
+    '<h3 style="margin:16px 0 0">Ordem projetada da fila</h3><div class="queue-order">'+order+'</div>'+
+    '<p class="muted">É projeção, não compromisso com dia da semana: a ordem anda conforme você marca feito.</p></div>';
+}
+function queueActionsHtml(){
+  const day=nextDay(); const last=state.queue.history[state.queue.history.length-1];
+  const viewingOther=selectedDay!==day.id;
+  return '<div class="card queue-actions"><h2>▶ Próximo treino: '+day.title+'</h2>'+
+    '<p class="muted" style="margin:0">'+day.focus+'. Faça quando conseguir, em qualquer dia da semana. Terminou (com aquecimento no início e esteira 15–20 min no final)? Marca feito e a fila avança sozinha.</p>'+
+    (queueNotice?'<p class="cue" style="margin:0">'+queueNotice+'</p>':'')+
+    (viewingOther?'<p class="cue" style="margin:0">Você está só <strong>vendo</strong> outro treino da fila. O próximo continua sendo <strong>'+day.title+'</strong>.</p>':'')+
+    '<div class="row"><button type="button" class="btn-done" data-queue-done>✅ Marcar '+day.title+' como feito</button>'+
+    '<button type="button" class="btn-postpone" data-queue-postpone>⏭️ Não foi hoje / deixar para amanhã</button></div>'+
+    '<div class="row">'+(last?'<button type="button" class="btn-ghost" data-queue-undo>↩️ Desfazer última conclusão ('+last.title+')</button>':'')+
+    (viewingOther?'<button type="button" class="btn-ghost" data-queue-make-next="'+selectedDay+'">🔀 Fazer o treino que estou vendo ser o próximo</button>':'')+'</div></div>';
+}
+function wireQueue(){
+  document.querySelectorAll('[data-queue-done]').forEach(b=>b.addEventListener('click',markDone));
+  document.querySelectorAll('[data-queue-postpone]').forEach(b=>b.addEventListener('click',postpone));
+  document.querySelectorAll('[data-queue-undo]').forEach(b=>b.addEventListener('click',undoDone));
+  document.querySelectorAll('[data-queue-make-next]').forEach(b=>b.addEventListener('click',()=>makeNext(b.dataset.queueMakeNext)));
+}
 function renderDays(){
-  $('#dayPicker').innerHTML=DAYS.map(d=>'<button type="button" data-day="'+d.id+'" class="'+(d.id===selectedDay?'active':'')+'">'+d.label+'<small>'+d.title+'</small></button>').join('');
+  $('#dayPicker').innerHTML=queueOrder().map((d,i)=>'<button type="button" data-day="'+d.id+'" class="'+(d.id===selectedDay?'active':'')+'">'+(i===0?'▶ Próximo':'Depois '+(i+1))+'<small>'+d.title+'</small></button>').join('');
   document.querySelectorAll('[data-day]').forEach(b=>b.addEventListener('click',()=>{selectedDay=b.dataset.day;renderWorkout();}));
 }
 function renderWorkout(){
   renderDays();
   const day=DAYS.find(d=>d.id===selectedDay);
-  const isToday=weekdayToDay[new Date().getDay()]===selectedDay;
-  $('#todayTitle').textContent=(isToday?'Hoje: ':'')+day.title;
-  $('#todayHint').textContent=day.focus+'. Upper/Lower 4x/semana: cada grupo 2x por semana com recuperação entre os dias — melhor para a sua recomposição do que corpo todo todo dia. Todo treino começa com aquecimento e termina com esteira 15–20 min.';
+  const isNext=nextDay().id===selectedDay;
+  $('#todayTitle').textContent=(isNext?'Próximo treino: ':'Vendo: ')+day.title;
+  $('#todayHint').textContent=day.focus+'. Fila Upper/Lower sem dia fixo (vale seg a dom, inclusive sábado e domingo): marcou feito, avança; não foi hoje, o mesmo treino fica para o próximo dia. Todo treino começa com aquecimento e termina com esteira 15–20 min.';
   const date=todayISO();
   const ds=dayState(date); const warm=WARMUPS[day.id];
   const warmKey=i=>day.id+':'+i;
@@ -173,12 +257,12 @@ function renderWorkout(){
     '</div></details>';
   const cardioHtml='<details class="exercise"><summary><div><h3>🏃 '+CARDIO.name+'</h3><div class="meta">Sempre no final · 15–20 min</div></div><span class="badge">Fechar o treino</span></summary>'+
     '<div class="exercise-body">'+exerciseVideo(CARDIO)+
-    '<ol class="steps"><li>Primeiros 2 min: plano ou inclinação baixa, velocidade confortável (ex.: 4,5–5,5 km/h).</li><li>Depois suba a inclinação para 8–12% e ajuste a velocidade para esforço moderado: dá pra falar frases curtas, sem se segurar no painel.</li><li>Complete 15–20 min no total. Nos dias de perna (ter/sex), se a perna estiver muito pesada, baixe a inclinação para 5–8% — mas não pule o cardio.</li><li>Último 1 min: reduza inclinação e velocidade para desacelerar.</li></ol>'+
+    '<ol class="steps"><li>Primeiros 2 min: plano ou inclinação baixa, velocidade confortável (ex.: 4,5–5,5 km/h).</li><li>Depois suba a inclinação para 8–12% e ajuste a velocidade para esforço moderado: dá pra falar frases curtas, sem se segurar no painel.</li><li>Complete 15–20 min no total. Nos treinos de perna (Lower A/B), se a perna estiver muito pesada, baixe a inclinação para 5–8% — mas não pule o cardio.</li><li>Último 1 min: reduza inclinação e velocidade para desacelerar.</li></ol>'+
     '<p class="cue"><strong>Regra do Hiu:</strong> cardio na esteira no final de TODO treino, 15–20 min. É parte do treino, não opcional.</p>'+
     '<label class="meal"><input type="checkbox" data-cardio-done '+(ds.cardioDone?'checked':'')+'><span><h3>Cardio feito</h3><p>Marque ao terminar e registre os minutos.</p></span></label>'+
     '<div class="set-row"><strong>Min</strong><label>Minutos feitos<input type="number" min="0" max="120" inputmode="numeric" data-cardio-min value="'+(ds.cardioMin||'')+'" placeholder="15–20"></label><span></span><span></span></div>'+
     '</div></details>';
-  $('#workout').innerHTML=warmupHtml+day.exercises.map((ex,idx)=>{
+  $('#workout').innerHTML=queueActionsHtml()+weekHtml()+warmupHtml+day.exercises.map((ex,idx)=>{
     const prev=previousLoad(ex.id);
     const rows=Array.from({length:ex.sets},(_,i)=>{
       const key=date+'|'+ex.id+'|'+i; const v=state.sets[key]||{};
@@ -195,7 +279,7 @@ function renderWorkout(){
       '<div class="sets">'+rows+'</div>'+
       (ex.rest?'<div class="quick"><button type="button" data-start-rest="'+ex.rest+'">Iniciar descanso de '+ex.rest+'s</button></div>':'')+
       '</div></details>';
-  }).join('')+cardioHtml;
+  }).join('')+cardioHtml+queueActionsHtml();
   document.querySelectorAll('[data-warmup]').forEach(c=>c.addEventListener('change',()=>{ dayState(date).warmup[day.id+':'+c.dataset.warmup]=c.checked; saveState(); }));
   const cardioDoneEl=document.querySelector('[data-cardio-done]'); if(cardioDoneEl) cardioDoneEl.addEventListener('change',()=>{ dayState(date).cardioDone=cardioDoneEl.checked; saveState(); });
   const cardioMinEl=document.querySelector('[data-cardio-min]'); if(cardioMinEl) cardioMinEl.addEventListener('change',()=>{ dayState(date).cardioMin=cardioMinEl.value; saveState(); });
@@ -209,6 +293,7 @@ function renderWorkout(){
     });
   });
   document.querySelectorAll('[data-start-rest]').forEach(b=>b.addEventListener('click',()=>startTimer(Number(b.dataset.startRest))));
+  wireQueue();
   wireVideos();
 }
 
@@ -273,7 +358,7 @@ $('#exportBtn').addEventListener('click',()=>{
 });
 $('#importInput').addEventListener('change',async e=>{
   const file=e.target.files[0]; if(!file) return;
-  try{ const data=JSON.parse(await file.text()); state=Object.assign({sets:{},days:{},weights:[]},data); saveState(); renderAll(); alert('Backup importado.'); }
+  try{ const data=JSON.parse(await file.text()); state=ensureQueue(Object.assign({sets:{},days:{},weights:[]},data)); selectedDay=DAYS[state.queue.nextIndex].id; saveState(); renderAll(); alert('Backup importado.'); }
   catch(err){ alert('Arquivo inválido.'); }
 });
 $('#resetBtn').addEventListener('click',()=>{ if(confirm('Apagar todos os registros deste aparelho?')){ localStorage.removeItem(STORE_KEY); state=loadState(); renderAll(); } });
@@ -301,18 +386,18 @@ if(window.matchMedia('(display-mode: standalone)').matches){ $('#installStatus')
 function renderAll(){ renderWorkout(); renderDiet(); renderWeights(); }
 renderAll();
 
-const APP_VERSION='v4 \u00b7 aquecimento + cardio';
+const APP_VERSION='v5 \u00b7 fila de treinos';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v4')) return;
+    if(sessionStorage.getItem('sw-reloaded-v5')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v4','1');
+    sessionStorage.setItem('sw-reloaded-v5','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=4',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=5',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
