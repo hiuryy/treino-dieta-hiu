@@ -62,9 +62,13 @@ Ao mudar arquivos, suba o número da versão do cache em `sw.js` (`treino-dieta-
 - Valores de calorias/proteína das refeições são estimativas para acompanhar a meta, não prescrição médica ou nutricional. Dor, tontura ou qualquer sintoma: pare e procure um profissional.
 - Backup: na aba **Evolução** dá para exportar/importar os registros em JSON, útil ao trocar de celular.
 
-## Publicação (GitHub Pages)
-Versão publicada em https://hiuryy.github.io/treino-dieta-hiu/ a partir da branch `main` (raiz).
-Os vídeos são MP4 comprimidos (640px, sem áudio) codificados em base64 (`videos/*.mp4.b64`) e decodificados no próprio app para Blob — tocam incorporados e ficam em cache offline pelo service worker. Ícones: SVG + PNG em data URI no manifest.
+## v15 — login, gestão e usuários de teste
+
+- Tela de login antes do app. No primeiro acesso neste aparelho, o Hiury cria o acesso de administrador (login sugerido `hiury`, senha escolhida por ele — nenhuma senha vem embutida no código) e os registros antigos são copiados para a conta dele.
+- Aba **Perfil → Gestão de usuários de teste** (só admin): criar/editar/desativar usuários, definir/redefinir senha inicial e gerar **código de convite**.
+- Amigo no celular dele: cola o código na tela de login, entra com login + senha inicial, troca a senha e preenche onboarding (idade, altura, peso, sexo, foco, nível, frequência, lesão). O app gera metas (Mifflin-St Jeor + ajuste pelo foco), checklist de dieta escalado e ficha Upper/Lower adaptada por nível; o Coach IA recebe o perfil de quem está logado.
+- Senhas: só salt + hash PBKDF2-SHA256 no `localStorage`, nunca texto puro nem no código público. O convite carrega salt+hash da senha inicial, nunca a senha.
+- Limitação honesta: contas e dados vivem em cada aparelho/navegador, isolados por usuário, **sem sincronização** entre celulares. Conta de verdade multiaparelho exige backend com banco (fase monetização/assinatura).
 
 ## v16 — gestão completa + link de convite clicável
 
@@ -77,3 +81,10 @@ Os vídeos são MP4 comprimidos (640px, sem áudio) codificados em base64 (`vide
 
 - Ao entrar com senha inicial, o app pede a troca, mas com saída: **Trocar agora**, **Agora não — continuar sem trocar** (entra no app normalmente) e **Voltar ao login**.
 - Adiar não cancela o pedido: fica um lembrete discreto em Perfil, com botão **Trocar senha inicial agora**; no próximo login o pedido reaparece, sempre adiável.
+
+## v18 — Coach por modo, treino por objetivo e print da ficha
+
+- **Bug da foto corrigido:** a foto pendente pertence ao especialista em que foi anexada. Na Nutricionista, foto é só refeição; no Personal, só equipamento/exercício. Trocar de especialista descarta a foto pendente do outro modo e limpa a mensagem sugerida do campo (o app não preenche mais o campo com texto sugerido; o preview diz de qual especialista é a foto).
+- **Treino por objetivo:** cada foco tem ficha própria com vídeos da biblioteca — perder gordura (descanso curto, reps altas, esteira 20–30 min), ganhar massa (básicos pesados, descanso longo, esteira 10–15 min), recomposição (ficha original) e manter (volume moderado, esteira 15–20 min). Vale para usuários novos e já criados (ex.: Juliana): a ficha segue o foco cadastrado na gestão; editar o foco troca a ficha.
+- **Print do treino:** em Perfil (próprio usuário) e na Gestão (cada amigo), botão “Enviar print do treino”. O Personal IA lê o print no backend (`task: "workout-print"`), adapta ao foco/nível e devolve JSON; o app valida os exercícios contra a biblioteca de vídeos, mostra a proposta e só aplica após aprovação. Aplicada na gestão, a ficha vai no próximo link de convite e atualiza no celular do amigo sem apagar registros/senha. Dá para remover e voltar ao plano por objetivo.
+- QA: limpar conversa apaga só o especialista atual; foto/mensagem sugerida não vazam entre usuários nem entre modos; fila/anel semanal respeitam frequência e fichas com número de dias diferente.

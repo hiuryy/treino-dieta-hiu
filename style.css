@@ -256,3 +256,10 @@ body.locked{overflow:hidden}
 .goal-option:has(input:checked){border-color:var(--accent);background:rgba(184,243,77,.12);font-weight:800}
 .goal-preview{background:rgba(184,243,77,.1);border:1px solid rgba(184,243,77,.4);border-radius:12px;
   padding:12px;margin:0;color:var(--text);font-weight:700;line-height:1.45}
+
+/* v18: print do treino */
+.print-box{margin:14px 0;padding:14px;border:1px solid var(--border,#2a3444);border-radius:14px}
+.print-box h3{margin:0 0 8px}
+.print-label{display:inline-block;cursor:pointer;margin:6px 0}
+.print-proposal{margin-top:12px;padding:12px;border:1px solid var(--border,#2a3444);border-radius:12px}
+.print-proposal h4{margin:0 0 8px}

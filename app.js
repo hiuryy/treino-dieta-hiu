@@ -1,7 +1,7 @@
 'use strict';
 /* Treino e Dieta do Hiu - PWA standalone, dados locais (localStorage). */
 
-/* ---------- Contas locais, login e gestão (v17) ----------
+/* ---------- Contas locais, login e gestão (v18) ----------
    Honestidade de arquitetura: as contas vivem NESTE aparelho/navegador
    (localStorage), sem servidor de contas. A senha nunca é guardada em texto
    puro: só salt + hash PBKDF2-SHA256. Para um amigo testar no celular DELE,
@@ -73,7 +73,7 @@ function firstName(){ const u = currentUser(); return u ? String(u.displayName |
 function isHiury(){ const u = currentUser(); return !!u && u.role === 'admin'; }
 function inviteCodeFor(user){
   const payload = { v:2, username:user.username, displayName:user.displayName, salt:user.salt, hash:user.hash,
-    profile:user.profile||null, goals:user.goals||null };
+    profile:user.profile||null, goals:user.goals||null, customPlan:user.customPlan||null };
   return 'TREINO2.' + btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
 function parseInvite(code){
@@ -114,19 +114,24 @@ function importInvite(payload){
   if(!username) throw new Error('Convite incompleto.');
   const profile=sanitizeProfile(payload.profile);
   const goals=profile ? computeGoals(profile) : null;
+  const hasCustomPlan=Object.prototype.hasOwnProperty.call(payload,'customPlan');
+  const customPlan=hasCustomPlan ? sanitizeCustomPlan(payload.customPlan) : undefined;
   const existing=auth.users.find(u=>u.username===username);
   if(existing){
-    // Já existe neste aparelho: atualiza nome/perfil/metas definidos pelo Hiury,
+    // Já existe neste aparelho: atualiza nome/perfil/metas/ficha definidos pelo Hiury,
     // mas preserva a senha atual (o amigo pode já ter trocado) e os registros.
     if(payload.displayName) existing.displayName=String(payload.displayName).slice(0,60);
     if(profile){ existing.profile=profile; existing.goals=goals; }
+    if(hasCustomPlan){ existing.customPlan=customPlan; writeCustomPlanToStore(existing,customPlan); }
     saveAuth();
     return { user:existing, created:false };
   }
   const user={ id:newId(), displayName:String(payload.displayName||username).slice(0,60), username,
     role:'user', active:true, salt:payload.salt, hash:payload.hash, profile, goals,
+    customPlan:hasCustomPlan?customPlan:null,
     mustChangePassword:true, createdAt:new Date().toISOString() };
   auth.users.push(user); saveAuth();
+  if(user.customPlan) writeCustomPlanToStore(user,user.customPlan);
   return { user, created:true };
 }
 
@@ -190,7 +195,158 @@ const WARMUPS = {
     'Ativação de glúteo: ponte de glúteo 2×12 apertando 1s no topo + abdução com mini-band ou cadeira abdutora leve 1×15.',
     'Série de aquecimento do terra romeno: 1×10 só com a barra, 1×6 com ~50% da carga de trabalho e 1×3 com ~70%, descansando 60–90s entre elas.']}
 };
-const CARDIO = { id:'esteira-inclinada', name:'Cardio final · Esteira 15–20 min (regra: todo treino)' };
+const CARDIO = { id:'esteira-inclinada', name:'Cardio final · Esteira (todo treino)' };
+
+/* ---------- Ficha por objetivo + ficha do print (v18) ----------
+   Cada foco tem ficha própria (exercícios, séries, reps, descanso e cardio),
+   usando só exercícios com vídeo na biblioteca. A ficha de recomposição é a
+   original do Hiury. Se houver ficha personalizada vinda de print aprovado,
+   ela manda. */
+const EXERCISE_CATALOG={};
+DAYS.forEach(d=>d.exercises.forEach(ex=>{ EXERCISE_CATALOG[ex.id]=ex; }));
+function planEx(id,sets,reps,rest,note){
+  const base=EXERCISE_CATALOG[id];
+  return Object.assign({},base,{sets:sets,reps:reps,rest:rest,note:note||''});
+}
+function planDay(id,label,title,focus,list){ return {id:id,label:label,title:title,focus:focus,exercises:list}; }
+const GOAL_PLAN_INFO={
+  perder:{name:'Perder gordura · metabólico',cardio:'20–30',desc:'descanso curto, reps altas e cardio maior para gastar mais sem perder músculo'},
+  ganhar:{name:'Ganhar massa · força + hipertrofia',cardio:'10–15',desc:'cargas altas, descanso maior e cardio leve para não roubar calorias do ganho'},
+  recomposicao:{name:'Recomposição · força + volume',cardio:'15–20',desc:'força num dia, volume no outro, cardio moderado no fim'},
+  manter:{name:'Manutenção · condicionamento',cardio:'15–20',desc:'volume moderado para manter força, peso e condicionamento'}
+};
+function goalPlanDays(goal){
+  if(goal==='perder') return [
+    planDay('seg','1º da fila','Upper A · Perder gordura','Circuito de superiores: descanso curto (45–60s), reps altas e técnica limpa',[
+      planEx('supino-reto',3,'12–15',45),planEx('remada-baixa',3,'12–15',45),
+      planEx('desenvolvimento-halteres',3,'12',60),planEx('puxada-frontal',3,'12–15',45),
+      planEx('face-pull',2,'15',45),planEx('prancha',3,'40s',45)]),
+    planDay('ter','2º da fila','Lower A · Perder gordura','Pernas com gasto alto: compostos, reps altas e pouco descanso',[
+      planEx('agachamento-livre',3,'12',60),planEx('leg-press',3,'15',60),
+      planEx('cadeira-extensora',2,'15',45),planEx('agachamento-bulgaro',2,'12 por perna',60),
+      planEx('panturrilha-pe',3,'15',45),planEx('prancha',3,'40s',45)]),
+    planDay('qui','3º da fila','Upper B · Perder gordura','Volume metabólico de superiores para manter massa no déficit',[
+      planEx('supino-inclinado',3,'12–15',45),planEx('remada-unilateral-maquina',3,'12 por lado',45),
+      planEx('crucifixo-maquina',2,'15',45),planEx('elevacao-lateral',3,'15',45),
+      planEx('rosca-martelo',2,'12–15',45),planEx('triceps-corda',2,'15',45)]),
+    planDay('sex','4º da fila','Lower B · Glúteos/posterior','Posterior e glúteos com reps altas + cardio caprichado no fim',[
+      planEx('terra-romeno',3,'12',60),planEx('hip-thrust',3,'12–15',60),
+      planEx('mesa-flexora',3,'12–15',45),planEx('cadeira-abdutora',3,'15',45),
+      planEx('panturrilha-sentado',3,'15',45)])
+  ];
+  if(goal==='ganhar') return [
+    planDay('seg','1º da fila','Upper A · Força (massa)','Básicos pesados: 6–8 reps, descanso longo e progressão de carga toda semana',[
+      planEx('supino-reto',4,'6–8',150),planEx('remada-baixa',4,'8',120),
+      planEx('desenvolvimento-halteres',3,'8–10',120),planEx('puxada-frontal',3,'8–10',120),
+      planEx('rosca-direta',3,'10–12',75),planEx('triceps-corda',3,'10–12',75)]),
+    planDay('ter','2º da fila','Lower A · Quadríceps (massa)','Agachamento pesado + volume de quadríceps para crescer perna',[
+      planEx('agachamento-livre',4,'6–8',180),planEx('leg-press',4,'10',120),
+      planEx('cadeira-extensora',3,'12',90),planEx('agachamento-bulgaro',3,'10 por perna',90),
+      planEx('panturrilha-pe',4,'12–15',60),planEx('prancha',3,'40s',60)]),
+    planDay('qui','3º da fila','Upper B · Hipertrofia (massa)','Volume alto de peito, costas, ombros e braços perto da falha técnica',[
+      planEx('supino-inclinado',4,'10',120),planEx('remada-unilateral-maquina',4,'12 por lado',90),
+      planEx('crucifixo-maquina',3,'12–15',75),planEx('elevacao-lateral',4,'15',60),
+      planEx('rosca-martelo',3,'12',60),planEx('triceps-testa',3,'12',60),planEx('face-pull',2,'15',60)]),
+    planDay('sex','4º da fila','Lower B · Glúteos/posterior (massa)','Posterior e glúteos pesados, cardio só leve no fim',[
+      planEx('terra-romeno',4,'8',180),planEx('hip-thrust',4,'10',120),
+      planEx('mesa-flexora',3,'12',90),planEx('cadeira-abdutora',3,'15',60),
+      planEx('panturrilha-sentado',4,'15',60)])
+  ];
+  if(goal==='manter') return [
+    planDay('seg','1º da fila','Upper A · Manutenção','Força e postura com volume moderado, sem se esgotar',[
+      planEx('supino-reto',3,'10',90),planEx('remada-baixa',3,'10–12',90),
+      planEx('desenvolvimento-halteres',3,'10–12',75),planEx('puxada-frontal',3,'10–12',75),
+      planEx('face-pull',2,'15',60)]),
+    planDay('ter','2º da fila','Lower A · Manutenção','Pernas completas em ritmo sustentável',[
+      planEx('agachamento-livre',3,'10',120),planEx('leg-press',3,'12',90),
+      planEx('cadeira-extensora',2,'12–15',60),planEx('panturrilha-pe',3,'12–15',60),
+      planEx('prancha',3,'40s',60)]),
+    planDay('qui','3º da fila','Upper B · Manutenção','Volume leve de superiores e braços',[
+      planEx('supino-inclinado',3,'10–12',90),planEx('remada-unilateral-maquina',3,'12 por lado',75),
+      planEx('crucifixo-maquina',2,'12–15',60),planEx('elevacao-lateral',3,'15',60),
+      planEx('rosca-martelo',2,'12',60),planEx('triceps-testa',2,'12',60)]),
+    planDay('sex','4º da fila','Lower B · Manutenção','Glúteos e posterior para manter forma e saúde articular',[
+      planEx('terra-romeno',3,'10',120),planEx('hip-thrust',3,'12',90),
+      planEx('mesa-flexora',3,'12',75),planEx('cadeira-abdutora',2,'15',60),
+      planEx('panturrilha-sentado',3,'15',60)])
+  ];
+  return DAYS; // recomposição = ficha original
+}
+function sanitizeCustomPlan(raw){
+  if(!raw || typeof raw!=='object' || !Array.isArray(raw.days)) return null;
+  const days=[];
+  raw.days.slice(0,6).forEach((d,i)=>{
+    if(!d || !Array.isArray(d.exercises)) return;
+    const exercises=[];
+    d.exercises.slice(0,9).forEach(e=>{
+      if(!e || !EXERCISE_CATALOG[e.id]) return;
+      exercises.push({ id:e.id,
+        sets:Math.min(6,Math.max(1,Number(e.sets)||3)),
+        reps:String(e.reps||'10–12').slice(0,24),
+        rest:Math.min(240,Math.max(30,Number(e.rest)||75)),
+        note:String(e.note||'').slice(0,160) });
+    });
+    if(exercises.length>=2) days.push({ id:'print'+(i+1),
+      label:(i+1)+'º da fila',
+      title:String(d.title||('Treino '+(i+1))).slice(0,60),
+      focus:String(d.focus||'Ficha personalizada a partir do print').slice(0,160),
+      exercises:exercises });
+  });
+  if(!days.length) return null;
+  return { title:String(raw.title||'Ficha do print').slice(0,80),
+    cardioMinutes:Math.min(45,Math.max(5,Number(raw.cardioMinutes)||20)),
+    summary:String(raw.summary||'').slice(0,300),
+    source:'print', createdAt:raw.createdAt||new Date().toISOString(), days:days };
+}
+function customPlanDays(plan){
+  return plan.days.map(d=>({ id:d.id,label:d.label,title:d.title,focus:d.focus,
+    exercises:d.exercises.map(e=>planEx(e.id,e.sets,e.reps,e.rest,e.note)) }));
+}
+function activeCustomPlan(user){
+  const u=user||currentUser();
+  if(u && u.customPlan){ const p=sanitizeCustomPlan(u.customPlan); if(p) return p; }
+  if(!user && typeof state!=='undefined' && state && state.customPlan){
+    const p=sanitizeCustomPlan(state.customPlan); if(p) return p;
+  }
+  return null;
+}
+function userDays(user){
+  const custom=activeCustomPlan(user);
+  if(custom) return customPlanDays(custom);
+  const u=user||currentUser();
+  const goal=u && u.profile ? u.profile.goal : 'recomposicao';
+  return goalPlanDays(goal);
+}
+function cardioMinutesText(user){
+  const custom=activeCustomPlan(user);
+  if(custom) return String(custom.cardioMinutes);
+  const u=user||currentUser();
+  if(u && u.role==='admin') return '15–20';
+  const goal=u && u.profile ? u.profile.goal : 'recomposicao';
+  return (GOAL_PLAN_INFO[goal]||GOAL_PLAN_INFO.recomposicao).cardio;
+}
+function planSummary(user){
+  const custom=activeCustomPlan(user);
+  if(custom) return 'Ficha personalizada do print ('+custom.title+'): '+custom.days.map(d=>d.title).join(' → ')+
+    ', aquecimento no início e esteira '+custom.cardioMinutes+' min no fim. Vídeos da biblioteca em cada exercício.';
+  const u=user||currentUser();
+  const goal=u && u.profile ? u.profile.goal : 'recomposicao';
+  const info=GOAL_PLAN_INFO[goal]||GOAL_PLAN_INFO.recomposicao;
+  return 'Ficha '+info.name+' em fila ('+userDays(u).map(d=>d.title).join(' → ')+'), '+info.desc+
+    '; aquecimento no início e esteira '+cardioMinutesText(u)+' min no fim.';
+}
+function writeCustomPlanToStore(user,plan){
+  try{
+    const key=userStoreKey(user.id);
+    let st={};
+    try{ st=JSON.parse(localStorage.getItem(key)||'{}')||{}; }catch(e){}
+    if(plan) st.customPlan=plan; else delete st.customPlan;
+    if(!st.queue || typeof st.queue!=='object') st.queue={nextIndex:0,history:[],postponements:[]};
+    st.queue.nextIndex=0;
+    localStorage.setItem(key,JSON.stringify(st));
+  }catch(e){}
+}
+
 
 const MEALS_BASE = [
   { id:'cafe', name:'Café da manhã', desc:'Ex.: 3 ovos mexidos + 2 fatias de pão integral ou tapioca + fruta + café.', kcal:600, protein:38 },
@@ -216,7 +372,7 @@ function userMeals(){
 function todayISO(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function ensureQueue(st){
   if(!st.queue || typeof st.queue!=='object') st.queue={nextIndex:0,history:[],postponements:[]};
-  if(!Number.isInteger(st.queue.nextIndex) || st.queue.nextIndex<0 || st.queue.nextIndex>=DAYS.length) st.queue.nextIndex=0;
+  if(!Number.isInteger(st.queue.nextIndex) || st.queue.nextIndex<0) st.queue.nextIndex=0;
   if(!Array.isArray(st.queue.history)) st.queue.history=[];
   if(!Array.isArray(st.queue.postponements)) st.queue.postponements=[];
   return st;
@@ -303,11 +459,12 @@ function wireVideos(){
 }
 
 /* ---------- Treino ---------- */
-let selectedDay=DAYS[state.queue.nextIndex].id;
+let selectedDay=(userDays()[state.queue.nextIndex%userDays().length]||userDays()[0]).id;
 let queueNotice='';
 const $=s=>document.querySelector(s);
 
 function exSets(ex){
+  if(activeCustomPlan()) return ex.sets; // ficha do print já vem adaptada
   const u=currentUser(); const level=u && u.profile ? u.profile.level : 'intermediario';
   if(level==='iniciante') return Math.max(2, ex.sets-1);
   if(level==='avancado') return ex.sets+1;
@@ -320,13 +477,13 @@ function previousLoad(exId){
 }
 
 /* ---------- Fila de treinos (sem dia fixo, vale os 7 dias) ---------- */
-function nextDay(){ return DAYS[state.queue.nextIndex]; }
-function queueOrder(){ return DAYS.map((_,i)=>DAYS[(state.queue.nextIndex+i)%DAYS.length]); }
+function nextDay(){ const days=userDays(); return days[state.queue.nextIndex%days.length]; }
+function queueOrder(){ const days=userDays(); return days.map((_,i)=>days[(state.queue.nextIndex+i)%days.length]); }
 function isoOf(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function markDone(){
   const day=nextDay(); const now=new Date();
   state.queue.history.push({dayId:day.id,title:day.title,date:todayISO(),completedAt:now.toISOString()});
-  state.queue.nextIndex=(state.queue.nextIndex+1)%DAYS.length;
+  state.queue.nextIndex=(state.queue.nextIndex+1)%userDays().length;
   selectedDay=nextDay().id;
   queueNotice='Feito: '+day.title+'. Próximo: '+nextDay().title+'.';
   saveState(); renderWorkout(); window.scrollTo({top:0,behavior:'smooth'});
@@ -343,14 +500,14 @@ function postpone(){
 }
 function undoDone(){
   const last=state.queue.history.pop(); if(!last) return;
-  const idx=DAYS.findIndex(d=>d.id===last.dayId);
+  const idx=userDays().findIndex(d=>d.id===last.dayId);
   if(idx>=0) state.queue.nextIndex=idx;
   selectedDay=nextDay().id;
   queueNotice='↩️ Desfeito: '+last.title+' voltou a ser o próximo treino da fila.';
   saveState(); renderWorkout(); window.scrollTo({top:0,behavior:'smooth'});
 }
 function makeNext(dayId){
-  const idx=DAYS.findIndex(d=>d.id===dayId); if(idx<0) return;
+  const idx=userDays().findIndex(d=>d.id===dayId); if(idx<0) return;
   state.queue.nextIndex=idx; selectedDay=dayId;
   queueNotice='🔀 Próximo treino trocado manualmente para: '+nextDay().title+'. A fila segue a partir dele.';
   saveState(); renderWorkout();
@@ -486,28 +643,37 @@ function renderDays(){
   document.querySelectorAll('[data-day]').forEach(b=>b.addEventListener('click',()=>{selectedDay=b.dataset.day;renderWorkout();}));
 }
 function renderWorkout(){
+  const days=userDays();
+  if(!days.some(d=>d.id===selectedDay)) selectedDay=nextDay().id;
   renderDays();
-  const day=DAYS.find(d=>d.id===selectedDay);
+  const day=days.find(d=>d.id===selectedDay);
   const isNext=nextDay().id===selectedDay;
   $('#todayTitle').textContent=day.title;
-  $('#todayHint').textContent=day.focus+' · aquecimento no início, esteira 15–20 min no fim.';
+  $('#todayHint').textContent=day.focus+' · aquecimento no início, esteira '+cardioMinutesText()+' min no fim.';
   const _now=new Date(),_mon=new Date(_now.getFullYear(),_now.getMonth(),_now.getDate()-((_now.getDay()+6)%7));
   const _done=state.queue.history.filter(h=>h.date>=isoOf(_mon)).length;
-  const _ring=$('#weekRing'); if(_ring){_ring.style.setProperty('--p',Math.min(100,_done/4*100)); $('#weekRingValue').textContent=Math.min(_done,4)+'/4';}
+  const _freq=(currentUser()&&currentUser().profile?currentUser().profile.frequency:4)||4;
+  const _ring=$('#weekRing'); if(_ring){_ring.style.setProperty('--p',Math.min(100,_done/_freq*100)); $('#weekRingValue').textContent=Math.min(_done,_freq)+'/'+_freq;}
   const date=todayISO();
-  const ds=dayState(date); const warm=WARMUPS[day.id];
+  const ds=dayState(date);
+  const warm=WARMUPS[day.id]||{title:'Aquecimento · '+day.title,items:[
+    'Geral leve: 3–5 min de esteira ou bike em ritmo leve (dá pra conversar).',
+    'Mobilidade das articulações que o treino de hoje mais usa, 8–10 repetições por movimento.',
+    'Ativação leve do primeiro grupo muscular, 1–2 séries bem leves.',
+    'Série de aquecimento do primeiro exercício ('+(day.exercises[0]?day.exercises[0].name:'')+'): 1×10 bem leve, 1×6 com ~50% e 1×3 com ~70% da carga de trabalho.']};
   const warmKey=i=>day.id+':'+i;
   const warmupHtml='<details class="exercise" open><summary><div><h3>🔥 '+warm.title+'</h3><div class="meta">5–8 min · sempre antes de tudo</div></div><span class="badge">Comece aqui</span></summary>'+
     '<div class="exercise-body">'+exerciseVideo({id:'esteira-inclinada',name:'Aquecimento geral leve na esteira'})+
     '<p class="cue"><strong>Regra:</strong> nenhum treino começa direto na carga. Faça na ordem e marque cada item.</p>'+
     warm.items.map((item,i)=>'<label class="meal"><input type="checkbox" data-warmup="'+i+'" '+(ds.warmup[warmKey(i)]?'checked':'')+'><span><p>'+item+'</p></span></label>').join('')+
     '</div></details>';
-  const cardioHtml='<details class="exercise"><summary><div><h3>🏃 '+CARDIO.name+'</h3><div class="meta">Sempre no final · 15–20 min</div></div><span class="badge">Fechar o treino</span></summary>'+
+  const cardioMin=cardioMinutesText();
+  const cardioHtml='<details class="exercise"><summary><div><h3>🏃 Cardio final · Esteira '+cardioMin+' min</h3><div class="meta">Sempre no final · '+cardioMin+' min</div></div><span class="badge">Fechar o treino</span></summary>'+
     '<div class="exercise-body">'+exerciseVideo(CARDIO)+
-    '<ol class="steps"><li>Primeiros 2 min: plano ou inclinação baixa, velocidade confortável (ex.: 4,5–5,5 km/h).</li><li>Depois suba a inclinação para 8–12% e ajuste a velocidade para esforço moderado: dá pra falar frases curtas, sem se segurar no painel.</li><li>Complete 15–20 min no total. Nos treinos de perna (Lower A/B), se a perna estiver muito pesada, baixe a inclinação para 5–8% — mas não pule o cardio.</li><li>Último 1 min: reduza inclinação e velocidade para desacelerar.</li></ol>'+
-    '<p class="cue"><strong>Regra do Hiu:</strong> cardio na esteira no final de TODO treino, 15–20 min. É parte do treino, não opcional.</p>'+
+    '<ol class="steps"><li>Primeiros 2 min: plano ou inclinação baixa, velocidade confortável (ex.: 4,5–5,5 km/h).</li><li>Depois suba a inclinação para 8–12% e ajuste a velocidade para esforço moderado: dá pra falar frases curtas, sem se segurar no painel.</li><li>Complete '+cardioMin+' min no total. Nos treinos de perna, se a perna estiver muito pesada, baixe a inclinação para 5–8% — mas não pule o cardio.</li><li>Último 1 min: reduza inclinação e velocidade para desacelerar.</li></ol>'+
+    '<p class="cue"><strong>Regra do seu plano:</strong> cardio na esteira no final de TODO treino, '+cardioMin+' min. É parte do treino, não opcional.</p>'+
     '<label class="meal"><input type="checkbox" data-cardio-done '+(ds.cardioDone?'checked':'')+'><span><h3>Cardio feito</h3><p>Marque ao terminar e registre os minutos.</p></span></label>'+
-    '<div class="set-row"><strong>Min</strong><label>Minutos feitos<input type="number" min="0" max="120" inputmode="numeric" data-cardio-min value="'+(ds.cardioMin||'')+'" placeholder="15–20"></label><span></span><span></span></div>'+
+    '<div class="set-row"><strong>Min</strong><label>Minutos feitos<input type="number" min="0" max="120" inputmode="numeric" data-cardio-min value="'+(ds.cardioMin||'')+'" placeholder="'+cardioMin+'"></label><span></span><span></span></div>'+
     '</div></details>';
   $('#workout').innerHTML=queueActionsHtml()+weekHtml()+calendarHtml()+warmupHtml+day.exercises.map((ex,idx)=>{
     const prev=previousLoad(ex.id);
@@ -521,6 +687,7 @@ function renderWorkout(){
     return '<details class="exercise"><summary><div><h3>'+(idx+1)+'. '+ex.name+'</h3><div class="meta">'+exSets(ex)+' séries × '+ex.reps+(ex.rest?' · descanso '+ex.rest+'s':'')+'</div></div><span class="badge">Ver execução</span></summary>'+
       '<div class="exercise-body">'+exerciseVideo(ex)+
       '<ol class="steps">'+ex.steps.map(s=>'<li>'+s+'</li>').join('')+'</ol>'+
+      (ex.note?'<p class="cue"><strong>Do seu plano:</strong> '+ex.note+'</p>':'')+
       '<p class="cue"><strong>Dica:</strong> '+ex.cue+'</p><p class="muted"><strong>Se estiver ocupado:</strong> '+ex.alt+'</p>'+
       (prev?'<p class="prev">Última carga registrada: <strong>'+prev+' kg</strong>. Tente igualar ou passar.</p>':'')+
       '<div class="sets">'+rows+'</div>'+
@@ -621,7 +788,7 @@ $('#exportBtn').addEventListener('click',()=>{
 });
 $('#importInput').addEventListener('change',async e=>{
   const file=e.target.files[0]; if(!file) return;
-  try{ const data=JSON.parse(await file.text()); state=ensureQueue(Object.assign({sets:{},days:{},weights:[]},data)); selectedDay=DAYS[state.queue.nextIndex].id; saveState(); renderAll(); alert('Backup importado.'); }
+  try{ const data=JSON.parse(await file.text()); state=ensureQueue(Object.assign({sets:{},days:{},weights:[]},data)); if(state.customPlan&&currentUser()){currentUser().customPlan=sanitizeCustomPlan(state.customPlan);saveAuth();} selectedDay=nextDay().id; saveState(); renderAll(); alert('Backup importado.'); }
   catch(err){ alert('Arquivo inválido.'); }
 });
 $('#resetBtn').addEventListener('click',()=>{ if(confirm('Apagar todos os registros deste aparelho?')){ const u=currentUser(); if(u) localStorage.removeItem(userStoreKey(u.id)); state=loadState(); renderAll(); } });
@@ -667,9 +834,39 @@ function coachGreeting(){
     personal: 'Bora, '+nome+'! Sou seu Personal IA. Pergunte sobre técnica, carga e troca de exercício — ou toque em “📷 Foto do equipamento”, mande a foto da máquina e eu explico como executar, com vídeo da sua ficha quando o exercício corresponder.'
   };
 }
-let pendingPhoto = null; // {base64, mimeType, previewUrl, thumb}
-const EQUIPMENT_PROMPT = 'Estou na academia e tirei foto deste equipamento. Identifique a máquina e o exercício provável (diga sua incerteza), os músculos trabalhados, como ajustar o aparelho para mim, a posição inicial, a execução passo a passo, a respiração, uma carga inicial sugerida para testar, os erros comuns e os cuidados de segurança. Se corresponder a um exercício da minha ficha, diga qual é.';
-const MEAL_PROMPT = 'Analise esta foto da minha refeição item a item: liste cada alimento que aparece no prato (e ao lado dele), com porção estimada em gramas ou unidade caseira, calorias e proteína/carboidrato/gordura de cada item. Depois some o total em faixa, diga a incerteza e como encaixa nas minhas metas do dia.';
+let pendingPhoto = null; // {base64, mimeType, previewUrl, thumb, mode} — foto pertence ao modo em que foi anexada
+let coachNotice = '';
+const EQUIPMENT_PROMPT = '📷 Foto do equipamento — identifique a máquina, explique a execução passo a passo e mostre o vídeo da minha ficha se corresponder.';
+const MEAL_PROMPT = '📷 Foto da minha refeição — analise item a item: calorias e macros de cada item, total e encaixe nas minhas metas.';
+const LEGACY_PROMPTS = [
+  'Estou na academia e tirei foto deste equipamento.',
+  'Analise esta foto da minha refeição item a item:'
+];
+function suggestedPromptFor(mode){ return mode==='personal' ? EQUIPMENT_PROMPT : MEAL_PROMPT; }
+function isSuggestedPrompt(text){
+  const t=String(text||'').trim();
+  return t===MEAL_PROMPT || t===EQUIPMENT_PROMPT || LEGACY_PROMPTS.some(p=>t.startsWith(p));
+}
+function clearPendingPhoto(){
+  pendingPhoto=null;
+  const prev=chatEl('chatAttachPreview'); if(prev) prev.hidden=true;
+  const input=chatEl('chatInput');
+  if(input && isSuggestedPrompt(input.value)) input.value='';
+}
+function setCoachMode(mode){
+  const coach=ensureCoach();
+  if(coach.mode===mode){ renderChat(); return; }
+  // Trocar de especialista descarta foto pendente do outro modo e limpa a
+  // mensagem sugerida: Nutrição é só nutrição, Personal é só treino.
+  if(pendingPhoto && pendingPhoto.mode!==mode){
+    clearPendingPhoto();
+    coachNotice='Foto removida ao trocar de especialista — anexe de novo aqui se quiser.';
+  }else{
+    const input=chatEl('chatInput');
+    if(input && isSuggestedPrompt(input.value)) input.value='';
+  }
+  coach.mode=mode; saveState(); renderChat();
+}
 /* Vídeo no chat: o Personal IA encerra a resposta com [[VIDEO:id-do-exercicio]]
    quando o exercício identificado corresponde a um da ficha. O app valida o id
    contra a biblioteca offline abaixo, remove o marcador do texto e renderiza o
@@ -703,7 +900,21 @@ function renderChat(){
   const equipCard = chatEl('equipmentCard');
   if(equipCard) equipCard.hidden = coach.mode !== 'personal';
   const photoBtn = chatEl('chatPhotoBtn');
-  if(photoBtn) photoBtn.setAttribute('aria-label', coach.mode === 'personal' ? 'Enviar foto do equipamento' : 'Anexar foto da refeição');
+  if(photoBtn){
+    photoBtn.setAttribute('aria-label', coach.mode === 'personal' ? 'Enviar foto do equipamento' : 'Anexar foto da refeição');
+    photoBtn.title = coach.mode === 'personal' ? 'Foto do equipamento (Personal)' : 'Foto da refeição (Nutricionista)';
+  }
+  const chatInput = chatEl('chatInput');
+  if(chatInput){
+    if(isSuggestedPrompt(chatInput.value)) chatInput.value='';
+    chatInput.placeholder = coach.mode === 'personal'
+      ? 'Pergunte sobre treino, carga, técnica… ou anexe foto do equipamento 📷'
+      : 'Pergunte sobre comida… ou anexe foto do prato 📷';
+  }
+  const attachLabel = chatEl('chatAttachLabel');
+  if(attachLabel && pendingPhoto) attachLabel.textContent = pendingPhoto.mode==='personal'
+    ? '🏋️ Foto do equipamento pronta (Personal) — toque Enviar ou escreva sua dúvida'
+    : '🥗 Foto da refeição pronta (Nutricionista) — toque Enviar ou escreva sua dúvida';
   const box = chatEl('chatMessages'); if(!box) return;
   box.innerHTML = '';
   const msgs = coach.messages.filter(m => m.mode === coach.mode);
@@ -760,21 +971,22 @@ function renderChat(){
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = q;
       b.addEventListener('click', () => {
-        if(q.includes('📷')){ chatEl('chatPhotoInput').click(); return; }
+        if(q.includes('📷')){ setCoachMode(coach.mode); chatEl('chatPhotoInput').click(); return; }
         chatEl('chatInput').value = q; sendChat();
       });
       quick.appendChild(b);
     });
   }
   const status = chatEl('chatStatus');
-  if(status) status.textContent = COACH_API_URL
+  if(status) status.textContent = coachNotice || (COACH_API_URL
     ? 'Chat conectado ao servidor da IA.'
-    : 'Falta conectar o servidor da IA (um passo) para eu responder aqui dentro.';
+    : 'Falta conectar o servidor da IA (um passo) para eu responder aqui dentro.');
+  coachNotice='';
   scrollChat();
 }
-function pushChat(role, content, thumb, videoId){
+function pushChat(role, content, thumb, videoId, mode){
   const coach = ensureCoach();
-  coach.messages.push({ id: 'm' + Date.now() + '-' + Math.random().toString(36).slice(2,8), role, content, mode: coach.mode, thumb: thumb || null, videoId: videoId || null, at: new Date().toISOString() });
+  coach.messages.push({ id: 'm' + Date.now() + '-' + Math.random().toString(36).slice(2,8), role, content, mode: mode||coach.mode, thumb: thumb || null, videoId: videoId || null, at: new Date().toISOString() });
   if(coach.messages.length > 80) coach.messages = coach.messages.slice(-80);
   saveState(); renderChat();
 }
@@ -814,20 +1026,27 @@ async function compressPhoto(file){
     thumb: thumbCanvas.toDataURL('image/jpeg', 0.7)
   };
 }
-async function attachPhoto(file, promptText){
+async function attachPhoto(file, mode){
   if(!file) return;
+  const targetMode = mode==='personal' ? 'personal' : 'nutri';
   try{
-    pendingPhoto = await compressPhoto(file);
+    const photo = await compressPhoto(file);
+    photo.mode = targetMode;
+    pendingPhoto = photo;
+    ensureCoach().mode = targetMode; saveState();
+    const input = chatEl('chatInput');
+    if(input && isSuggestedPrompt(input.value)) input.value='';
     chatEl('chatAttachImg').src = pendingPhoto.previewUrl;
     chatEl('chatAttachPreview').hidden = false;
-    if(promptText) chatEl('chatInput').value = promptText;
-    chatEl('chatInput').focus();
+    renderChat();
+    chatEl('chatAttachPreview').hidden = false;
+    if(input) input.focus();
   }catch(e){
-    pushChat('assistant', 'Não consegui ler essa foto. Tente outra imagem, por favor.');
+    pushChat('assistant', 'Não consegui ler essa foto. Tente outra imagem, por favor.', null, null, targetMode);
   }
 }
-function coachProfilePayload(){
-  const u=currentUser(); if(!u || !u.profile) return undefined;
+function coachProfilePayload(user){
+  const u=user||currentUser(); if(!u || !u.profile) return undefined;
   const p=u.profile, g=userGoals();
   return { name:u.displayName, age:p.age, heightCm:p.heightCm, weightKg:p.weightKg, sex:p.sex,
     goal:GOAL_LABELS[p.goal]||p.goal, level:LEVEL_LABELS[p.level]||p.level, frequency:p.frequency,
@@ -840,10 +1059,17 @@ async function sendChat(){
   if(!text && !pendingPhoto) return;
   const coach = ensureCoach();
   const photo = pendingPhoto;
-  const content = text || (coach.mode === 'personal' ? EQUIPMENT_PROMPT : MEAL_PROMPT);
+  // A foto manda no modo: foto anexada na Nutrição NUNCA vai como equipamento
+  // e vice-versa. Mensagem sugerida antiga é trocada pela do modo certo.
+  const mode = photo ? photo.mode : coach.mode;
+  coach.mode = mode; saveState();
+  const content = (!text || isSuggestedPrompt(text))
+    ? (photo ? suggestedPromptFor(mode) : text)
+    : text;
+  if(!content) return;
   input.value = ''; pendingPhoto = null;
   chatEl('chatAttachPreview').hidden = true;
-  pushChat('user', content, photo ? photo.thumb : null);
+  pushChat('user', content, photo ? photo.thumb : null, null, mode);
   chatBusy = true;
   chatEl('chatSendBtn').disabled = true;
   const typing = showTyping();
@@ -851,18 +1077,19 @@ async function sendChat(){
     if(!COACH_API_URL){
       await new Promise(r => setTimeout(r, 700));
       if(typing) typing.remove();
-      pushChat('assistant', 'Sua pergunta ficou salva aqui no chat, '+firstName()+'. Falta só conectar o servidor da IA (um passo: publicar o backend e colar a URL dele no app) para eu responder direto aqui dentro, sem WhatsApp. Assim que conectar, é só reenviar.');
+      pushChat('assistant', 'Sua pergunta ficou salva aqui no chat, '+firstName()+'. Falta só conectar o servidor da IA (um passo: publicar o backend e colar a URL dele no app) para eu responder direto aqui dentro, sem WhatsApp. Assim que conectar, é só reenviar.', null, null, mode);
       return;
     }
     const history = coach.messages
-      .filter(m => m.mode === coach.mode)
+      .filter(m => m.mode === mode)
       .slice(-20)
       .map(m => ({ role: m.role, content: m.content }));
     const res = await fetch(COACH_API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        mode: coach.mode,
+        mode: mode,
+        task: 'chat',
         profile: coachProfilePayload(),
         messages: history,
         imageBase64: photo ? photo.base64 : undefined,
@@ -872,14 +1099,14 @@ async function sendChat(){
     const data = await res.json().catch(() => ({}));
     if(typing) typing.remove();
     if(!res.ok || !data.reply){
-      pushChat('assistant', 'Ops, o servidor da IA não respondeu agora (' + res.status + '). Sua pergunta ficou salva — tente de novo em instantes.');
+      pushChat('assistant', 'Ops, o servidor da IA não respondeu agora (' + res.status + '). Sua pergunta ficou salva — tente de novo em instantes.', null, null, mode);
       return;
     }
     const parsed = parseVideoMarker(data.reply);
-    pushChat('assistant', parsed.clean, null, parsed.videoId);
+    pushChat('assistant', parsed.clean, null, parsed.videoId, mode);
   }catch(e){
     if(typing) typing.remove();
-    pushChat('assistant', 'Sem conexão com o servidor da IA agora. Confira a internet e tente de novo — sua pergunta ficou salva aqui.');
+    pushChat('assistant', 'Sem conexão com o servidor da IA agora. Confira a internet e tente de novo — sua pergunta ficou salva aqui.', null, null, mode);
   }finally{
     chatBusy = false;
     const btn = chatEl('chatSendBtn'); if(btn) btn.disabled = false;
@@ -888,7 +1115,7 @@ async function sendChat(){
 function wireCoach(){
   ensureCoach();
   document.querySelectorAll('[data-coach-mode]').forEach(b =>
-    b.addEventListener('click', () => { ensureCoach().mode = b.dataset.coachMode; saveState(); renderChat(); }));
+    b.addEventListener('click', () => setCoachMode(b.dataset.coachMode)));
   const form = chatEl('chatForm');
   if(form) form.addEventListener('submit', e => { e.preventDefault(); sendChat(); });
   const input = chatEl('chatInput');
@@ -899,19 +1126,17 @@ function wireCoach(){
   if(photoBtn && photoInput){
     photoBtn.addEventListener('click', () => photoInput.click());
     photoInput.addEventListener('change', () => {
-      attachPhoto(photoInput.files[0],
-        ensureCoach().mode === 'personal' ? EQUIPMENT_PROMPT : MEAL_PROMPT);
+      attachPhoto(photoInput.files[0], ensureCoach().mode);
       photoInput.value = '';
     });
   }
   const remove = chatEl('chatAttachRemove');
-  if(remove) remove.addEventListener('click', () => {
-    pendingPhoto = null; chatEl('chatAttachPreview').hidden = true;
-  });
+  if(remove) remove.addEventListener('click', () => { clearPendingPhoto(); renderChat(); });
   const clear = chatEl('chatClear');
   if(clear) clear.addEventListener('click', () => {
-    if(confirm('Limpar o histórico do chat neste aparelho?')){
-      ensureCoach().messages = []; saveState(); renderChat();
+    const modeNow=ensureCoach().mode;
+    if(confirm('Limpar a conversa com '+(modeNow==='personal'?'o Personal':'a Nutricionista')+' neste aparelho? A outra conversa fica.')){
+      const c=ensureCoach(); c.messages=c.messages.filter(m=>m.mode!==modeNow); saveState(); renderChat();
     }
   });
   // Botao da aba Dieta: leva ao chat ja com a foto anexada
@@ -921,11 +1146,10 @@ function wireCoach(){
     mealInput.addEventListener('change', async () => {
       const file = mealInput.files[0]; mealInput.value = '';
       if(!file) return;
-      ensureCoach().mode = 'nutri'; saveState();
+      setCoachMode('nutri');
       const navBtn = document.querySelector('[data-tab="coach"]');
       if(navBtn) navBtn.click();
-      renderChat();
-      await attachPhoto(file, MEAL_PROMPT);
+      await attachPhoto(file, 'nutri');
     });
   }
   // Card do Personal: foto do equipamento na academia
@@ -935,8 +1159,8 @@ function wireCoach(){
     equipInput.addEventListener('change', async () => {
       const file = equipInput.files[0]; equipInput.value = '';
       if(!file) return;
-      ensureCoach().mode = 'personal'; saveState(); renderChat();
-      await attachPhoto(file, EQUIPMENT_PROMPT);
+      setCoachMode('personal');
+      await attachPhoto(file, 'personal');
     });
   }
   renderChat();
@@ -948,7 +1172,7 @@ handleInviteFromUrl();
 
 
 
-/* ---------- Login, onboarding e gestão de usuários (v17) ---------- */
+/* ---------- Login, onboarding e gestão de usuários (v18) ---------- */
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function authMsg(text, ok){
   const el=$('#authMsg'); if(!el) return;
@@ -981,12 +1205,15 @@ function enterApp(){
   if(!u.profile){ showAuth('onboarding'); prefillOnboarding(); return; }
   GOALS=userGoals();
   state=loadState();
-  selectedDay=DAYS[state.queue.nextIndex].id;
+  if(u.customPlan) state.customPlan=sanitizeCustomPlan(u.customPlan);
+  clearPendingPhoto();
+  selectedDay=nextDay().id;
   hideAuth();
-  const sub=$('#brandSub'); if(sub) sub.textContent=firstName()+' · Upper/Lower';
+  const sub=$('#brandSub'); if(sub) sub.textContent=firstName()+' · '+(activeCustomPlan()?'Ficha do print':(GOAL_PLAN_INFO[u.profile.goal]||{}).name||'Upper/Lower');
   renderAll();
 }
 function logout(){
+  clearPendingPhoto();
   passwordPromptDeferred=false;
   auth.sessionUserId=null; saveAuth();
   state=ensureQueue({sets:{},days:{},weights:[]});
@@ -1045,9 +1272,11 @@ function readAdminProfile(){
 }
 function goalsPreviewText(profile){
   const g=computeGoals(profile);
+  const info=GOAL_PLAN_INFO[profile.goal]||GOAL_PLAN_INFO.recomposicao;
   return 'Metas que ele vai receber: ~'+g.kcal.toLocaleString('pt-BR')+' kcal/dia · '+g.protein+' g de proteína · '+
-    (g.waterMl/1000).toLocaleString('pt-BR')+' L de água · '+g.steps.toLocaleString('pt-BR')+' passos · ficha Upper/Lower '+
-    profile.frequency+'x/semana ('+(LEVEL_LABELS[profile.level]||profile.level).toLowerCase()+').';
+    (g.waterMl/1000).toLocaleString('pt-BR')+' L de água · '+g.steps.toLocaleString('pt-BR')+' passos · ficha '+
+    info.name+' ('+info.desc+'), esteira '+info.cardio+' min, '+profile.frequency+'x/semana ('+
+    (LEVEL_LABELS[profile.level]||profile.level).toLowerCase()+').';
 }
 function updateAdminPreview(){
   const box=$('#adminGoalPreview'); if(!box) return;
@@ -1064,16 +1293,22 @@ function renderProfile(){
     (p?'<li>'+p.age+' anos, '+(p.heightCm/100).toLocaleString('pt-BR',{minimumFractionDigits:2})+' m, '+String(p.weightKg).replace('.',',')+' kg · '+esc(GOAL_LABELS[p.goal]||p.goal)+' · '+esc(LEVEL_LABELS[p.level]||p.level)+' · '+p.frequency+'x/semana.</li>'+
        (p.injury?'<li>Observação: '+esc(p.injury)+'</li>':''):'<li>Perfil ainda não preenchido.</li>')+
     '<li>Metas: ~'+g.kcal.toLocaleString('pt-BR')+' kcal/dia, '+g.protein+' g de proteína, '+(g.waterMl/1000).toLocaleString('pt-BR')+' L de água, '+g.steps.toLocaleString('pt-BR')+' passos.</li>'+
-    '<li>Ficha Upper/Lower em fila (Upper A → Lower A → Upper B → Lower B), aquecimento no início e esteira 15–20 min no fim'+(p&&p.level==='iniciante'?' · séries reduzidas por ser iniciante':'')+(p&&p.level==='avancado'?' · séries extras por ser avançado':'')+'.</li>'+
+    '<li>'+esc(planSummary())+(p&&p.level==='iniciante'&&!activeCustomPlan()?' Séries reduzidas por ser iniciante.':'')+(p&&p.level==='avancado'&&!activeCustomPlan()?' Séries extras por ser avançado.':'')+'</li>'+
     '<li>Se em 2–3 semanas a média de peso/cintura não andar na direção do objetivo, ajuste ~150 kcal e reavalie.</li></ul>'+
     (u.mustChangePassword?'<p class="muted" style="font-size:.85rem">🔐 Você ainda está com a senha inicial. Quando quiser, toque em “Trocar senha inicial agora” — não é obrigatório para usar o app.</p>':'')+
     '<div class="quick"><button type="button" id="editProfileBtn">Editar perfil e metas</button>'+
     '<button type="button" id="changePassBtn">'+(u.mustChangePassword?'Trocar senha inicial agora':'Trocar senha')+'</button>'+
     '<button type="button" id="logoutBtn" class="danger">Sair</button></div>'+
+    '<div class="print-box"><h3>📷 Tem print do seu treino atual?</h3>'+
+    '<p class="muted">Envie o print/foto da sua ficha que o Personal IA lê, adapta ao seu foco e monta uma proposta. Você confere e só aplica se aprovar — cada exercício entra com o vídeo da biblioteca.</p>'+
+    '<label class="file-label print-label">Enviar print do treino<input type="file" accept="image/*" data-print-file="'+u.id+'" hidden></label>'+
+    (activeCustomPlan()?'<button type="button" class="btn-ghost" data-print-remove="'+u.id+'">Remover ficha do print (voltar ao plano por objetivo)</button>':'')+
+    '<div data-print-area="'+u.id+'">'+printProposalHtml(u.id)+'</div></div>'+
     '<p class="muted" style="font-size:.85rem">Conta e dados ficam neste aparelho/navegador. Outro celular = outra cópia (sem sincronização nesta fase de teste).</p>';
   const ep=$('#editProfileBtn'); if(ep) ep.addEventListener('click',()=>{ showAuth('onboarding'); prefillOnboarding(); });
   const cp=$('#changePassBtn'); if(cp) cp.addEventListener('click',()=>showAuth('change'));
   const lo=$('#logoutBtn'); if(lo) lo.addEventListener('click',()=>{ if(confirm('Sair da conta neste aparelho?')) logout(); });
+  wirePrintAreas(box);
   renderAdmin();
 }
 function renderAdmin(){
@@ -1108,6 +1343,12 @@ function renderAdmin(){
       '</select></label></div>'+
       '<label>Lesão ou limitação (opcional)<input type="text" data-admin-injury="'+u.id+'" value="'+esc(u.profile?u.profile.injury||'':'')+'"></label>' : '')+
       '<label>Nova senha inicial (deixe vazio para manter)<input type="text" data-admin-pass="'+u.id+'" placeholder="mín. 6 caracteres" autocomplete="off"></label>'+
+      (u.role!=='admin' ? '<div class="print-box"><h3>📷 Print do treino de '+esc(String(u.displayName).split(' ')[0])+'</h3>'+
+      '<p class="muted">Plano atual: '+esc(planSummary(u))+'</p>'+
+      '<p class="muted">Quando ela/ele mandar o print da ficha atual, envie aqui: o Personal IA lê, adapta ao foco cadastrado e mostra a proposta para você aprovar. Depois de aplicar, gere um novo link de convite para a ficha chegar no celular dela/dele.</p>'+
+      '<label class="file-label print-label">Enviar print do treino<input type="file" accept="image/*" data-print-file="'+u.id+'" hidden></label>'+
+      (u.customPlan?'<button type="button" class="btn-ghost" data-print-remove="'+u.id+'">Remover ficha do print</button>':'')+
+      '<div data-print-area="'+u.id+'">'+printProposalHtml(u.id)+'</div></div>' : '')+
       '<div class="quick"><button type="button" data-admin-save="'+u.id+'">Salvar</button>'+
       (u.role!=='admin'?'<button type="button" data-admin-invite="'+u.id+'">Gerar link de convite</button>':'')+
       (!isMe?'<button type="button" class="danger" data-admin-toggle="'+u.id+'">'+(u.active===false?'Reativar':'Desativar')+'</button>':'')+
@@ -1143,6 +1384,7 @@ function renderAdmin(){
     try{ await navigator.clipboard.writeText(message); alert('Mensagem com o link de convite copiada. Cole no WhatsApp de '+u.displayName+' e complete a senha inicial.'); }
     catch(e){ alert('Copie a mensagem com o link da caixa abaixo e mande para '+u.displayName+'.'); }
   }));
+  wirePrintAreas(list);
   list.querySelectorAll('[data-admin-toggle]').forEach(b=>b.addEventListener('click',()=>{
     const u=auth.users.find(x=>x.id===b.dataset.adminToggle); if(!u) return;
     u.active = u.active===false ? true : false;
@@ -1237,7 +1479,7 @@ function wireAuth(){
       saveState();
     }
     enterApp();
-    alert('Plano criado, '+firstName()+'! Metas: '+u.goals.kcal.toLocaleString('pt-BR')+' kcal · '+u.goals.protein+' g de proteína · '+(u.goals.waterMl/1000).toLocaleString('pt-BR')+' L de água · '+u.goals.steps.toLocaleString('pt-BR')+' passos. Ficha Upper/Lower na aba Treino e dieta na aba Dieta.');
+    alert('Plano criado, '+firstName()+'! Metas: '+u.goals.kcal.toLocaleString('pt-BR')+' kcal · '+u.goals.protein+' g de proteína · '+(u.goals.waterMl/1000).toLocaleString('pt-BR')+' L de água · '+u.goals.steps.toLocaleString('pt-BR')+' passos. '+planSummary()+' Dieta na aba Dieta.');
   });
   const create=$('#adminCreateForm');
   if(create){
@@ -1269,20 +1511,127 @@ function wireAuth(){
   if(back) back.addEventListener('click',()=>enterApp());
 }
 
+
+/* ---------- Print do treino -> ficha personalizada (v18) ----------
+   O print vai para o Coach Personal (backend) com task 'workout-print'; a IA
+   devolve JSON, o app valida cada exercício contra a biblioteca de vídeos,
+   mostra a proposta e SÓ aplica após aprovação. Aplicada na gestão, a ficha
+   entra no próximo link de convite para chegar no celular do amigo. */
+const printProposals={}; // userId -> {plan} | {error} | {loading:true}
+function printProposalHtml(userId){
+  const prop=printProposals[userId];
+  if(!prop) return '';
+  if(prop.loading) return '<p class="muted" aria-live="polite">⏳ Lendo o print e montando a ficha adaptada…</p>';
+  if(prop.error) return '<p class="auth-msg" aria-live="polite">'+esc(prop.error)+'</p>';
+  if(prop.applied) return '<p class="auth-msg ok" aria-live="polite">'+esc(prop.applied)+'</p>';
+  const plan=prop.plan; if(!plan) return '';
+  return '<div class="print-proposal"><h4>Proposta: '+esc(plan.title)+'</h4>'+
+    (plan.summary?'<p class="muted">'+esc(plan.summary)+'</p>':'')+
+    plan.days.map(d=>'<p><strong>'+esc(d.title)+'</strong><br>'+d.exercises.map(e=>{
+      const base=EXERCISE_CATALOG[e.id];
+      return '• '+esc(base?base.name:e.id)+' — '+e.sets+'×'+esc(e.reps)+' · descanso '+e.rest+'s'+(e.note?' ('+esc(e.note)+')':'');
+    }).join('<br>')+'</p>').join('')+
+    '<p class="muted">Cardio final: esteira '+plan.cardioMinutes+' min. Todos os exercícios têm vídeo no app.</p>'+
+    '<div class="quick"><button type="button" data-print-approve="'+userId+'">✅ Aprovar e aplicar esta ficha</button>'+
+    '<button type="button" class="btn-ghost" data-print-discard="'+userId+'">Descartar proposta</button></div></div>';
+}
+function refreshPrintAreas(userId){
+  document.querySelectorAll('[data-print-area="'+userId+'"]').forEach(el=>{ el.innerHTML=printProposalHtml(userId); });
+  document.querySelectorAll('[data-print-area="'+userId+'"]').forEach(el=>wirePrintProposalButtons(el));
+}
+function wirePrintProposalButtons(root){
+  root.querySelectorAll('[data-print-approve]').forEach(b=>b.addEventListener('click',()=>applyPrintProposal(b.dataset.printApprove)));
+  root.querySelectorAll('[data-print-discard]').forEach(b=>b.addEventListener('click',()=>{
+    delete printProposals[b.dataset.printDiscard]; refreshPrintAreas(b.dataset.printDiscard);
+  }));
+}
+function wirePrintAreas(root){
+  if(!root) return;
+  root.querySelectorAll('[data-print-file]').forEach(inp=>{
+    inp.addEventListener('change',()=>{
+      const file=inp.files[0]; inp.value='';
+      if(file) handlePrintFile(file,inp.dataset.printFile);
+    });
+  });
+  root.querySelectorAll('[data-print-remove]').forEach(b=>b.addEventListener('click',()=>{
+    const u=auth.users.find(x=>x.id===b.dataset.printRemove); if(!u) return;
+    if(!confirm('Remover a ficha do print de '+u.displayName+' e voltar ao plano por objetivo?')) return;
+    u.customPlan=null; saveAuth(); writeCustomPlanToStore(u,null);
+    if(currentUser() && currentUser().id===u.id){ delete state.customPlan; state.queue.nextIndex=0; saveState(); }
+    printProposals[u.id]={applied:'Ficha do print removida. '+(u.id===(currentUser()||{}).id?'Seu treino voltou ao plano por objetivo.':'Gere um novo link de convite para atualizar no celular dela/dele.')};
+    renderAll();
+  }));
+  wirePrintProposalButtons(root);
+}
+function parsePrintReply(reply){
+  const text=String(reply||'').replace(/```(?:json)?/gi,'').trim();
+  const start=text.indexOf('{'), end=text.lastIndexOf('}');
+  if(start<0||end<=start) throw new Error('A IA não devolveu a ficha em formato válido. Tente um print mais legível.');
+  let raw;
+  try{ raw=JSON.parse(text.slice(start,end+1)); }
+  catch(e){ throw new Error('A IA devolveu a ficha quebrada. Tente enviar o print de novo.'); }
+  const plan=sanitizeCustomPlan(raw);
+  if(!plan) throw new Error('Não reconheci exercícios da biblioteca nesse print. Confira se o print mostra os nomes dos exercícios e tente de novo.');
+  return plan;
+}
+async function handlePrintFile(file,userId){
+  const target=auth.users.find(u=>u.id===userId);
+  if(!target) return;
+  if(!target.profile){ printProposals[userId]={error:'Cadastre idade, altura, peso e foco de '+target.displayName+' antes de enviar o print.'}; refreshPrintAreas(userId); return; }
+  printProposals[userId]={loading:true}; refreshPrintAreas(userId);
+  try{
+    const photo=await compressPhoto(file);
+    const ids=Object.keys(EXERCISE_CATALOG).join(', ');
+    const prompt='Este é o print da ficha de treino atual de '+target.displayName+
+      ' (foco: '+(GOAL_LABELS[target.profile.goal]||target.profile.goal)+', nível '+(LEVEL_LABELS[target.profile.level]||target.profile.level)+
+      ', '+target.profile.frequency+'x/semana). Leia os exercícios do print, preserve a divisão de dias e adapte séries, repetições, descanso e cardio ao foco dela/dele, incrementando onde fizer sentido. '+
+      'Use SOMENTE estes ids de exercício da biblioteca do app: '+ids+', esteira-inclinada (só cardio, não liste como exercício). '+
+      'Exercício do print sem id correspondente: escolha o equivalente mais próximo da lista e explique em note ("adaptado de ..."). '+
+      'Responda SOMENTE com JSON válido, sem texto fora dele, neste formato: {"title":"...","summary":"...","cardioMinutes":20,"days":[{"title":"...","focus":"...","exercises":[{"id":"supino-reto","sets":3,"reps":"10-12","rest":75,"note":""}]}]}';
+    const res=await fetch(COACH_API_URL,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({mode:'personal',task:'workout-print',profile:coachProfilePayload(target),
+        messages:[{role:'user',content:prompt}],imageBase64:photo.base64,imageMimeType:photo.mimeType})
+    });
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.reply) throw new Error('O servidor da IA não respondeu agora ('+res.status+'). Tente de novo em instantes.');
+    printProposals[userId]={plan:parsePrintReply(data.reply)};
+  }catch(err){
+    printProposals[userId]={error:err.message||'Não consegui ler esse print. Tente outra imagem.'};
+  }
+  refreshPrintAreas(userId);
+}
+function applyPrintProposal(userId){
+  const prop=printProposals[userId];
+  const target=auth.users.find(u=>u.id===userId);
+  if(!prop||!prop.plan||!target) return;
+  target.customPlan=prop.plan; saveAuth();
+  writeCustomPlanToStore(target,prop.plan);
+  const me=currentUser();
+  if(me && me.id===target.id){
+    state.customPlan=prop.plan; state.queue.nextIndex=0; selectedDay=nextDay().id; saveState();
+    printProposals[userId]={applied:'✅ Ficha do print aplicada! Ela já está na aba Treino, com vídeo em cada exercício.'};
+    renderAll();
+  }else{
+    printProposals[userId]={applied:'✅ Ficha do print aplicada para '+target.displayName+'. Agora toque em “Gerar link de convite” aqui na gestão e mande o link novo para ela/ele: ao abrir, a ficha atualiza no celular dela/dele sem apagar registros nem a senha.'};
+    renderProfile();
+  }
+}
+
 function renderAll(){ GOALS=userGoals(); renderWorkout(); renderDiet(); renderWeights(); renderProfile(); renderChat(); }
 
-const APP_VERSION='v17 troca de senha opcional';
+const APP_VERSION='v18 coach por modo + treino por objetivo + print';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v17')) return;
+    if(sessionStorage.getItem('sw-reloaded-v18')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v17','1');
+    sessionStorage.setItem('sw-reloaded-v18','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=17',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=18',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
