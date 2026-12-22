@@ -18,7 +18,7 @@
 <body>
   <header class="topbar">
     <div class="brand"><span class="brand-mark" aria-hidden="true">B<span class="brand-mark-ia">IA</span></span><div><p class="eyebrow">BoraTre<span class="brand-ia">I</span>n<span class="brand-ia">A</span>r</p><p class="brand-sub" id="brandSub">Upper/Lower</p></div></div>
-    <span class="version-pill">v21 · novo nome</span>
+    <span class="version-pill">v22 · gestão</span>
     <button id="installBtn" class="install" type="button" hidden>Instalar</button>
   </header>
 
@@ -229,16 +229,6 @@
     </section>
 
     <section id="tab-instalar" class="tab" aria-label="Instalar">
-      <div class="card">
-        <h2>Instalar como app de verdade</h2>
-        <p>O <strong>BoraTreInAr</strong> é uma PWA standalone: o Chrome instala <strong>este app</strong>, com ícone próprio na tela inicial — não o app da Muse.</p>
-        <ol class="rules">
-          <li>Abra o endereço publicado no Chrome do Android.</li>
-          <li>Toque em <strong>Instalar app</strong> aqui ou nos três pontinhos do Chrome → <strong>Instalar app</strong> / <strong>Adicionar à tela inicial</strong>.</li>
-          <li>Abra pelo ícone novo. Na primeira abertura com internet, o app guarda tudo em cache e depois funciona offline na academia.</li>
-        </ol>
-        <p id="installStatus" class="muted" aria-live="polite"></p>
-      </div>
       <div class="card" id="profileDynamic"></div>
       <div class="card" id="adminCard" hidden>
         <h2>Gestão de usuários de teste · BoraTreInAr</h2>
@@ -277,6 +267,16 @@
         <h3 class="fold-h">Usuários neste aparelho</h3>
         <div id="adminUserList"></div>
       </div>
+      <div class="card">
+        <h2>Instalar como app de verdade</h2>
+        <p>O <strong>BoraTreInAr</strong> é uma PWA standalone: o Chrome instala <strong>este app</strong>, com ícone próprio na tela inicial — não o app da Muse.</p>
+        <ol class="rules">
+          <li>Abra o endereço publicado no Chrome do Android.</li>
+          <li>Toque em <strong>Instalar app</strong> aqui ou nos três pontinhos do Chrome → <strong>Instalar app</strong> / <strong>Adicionar à tela inicial</strong>.</li>
+          <li>Abra pelo ícone novo. Na primeira abertura com internet, o app guarda tudo em cache e depois funciona offline na academia.</li>
+        </ol>
+        <p id="installStatus" class="muted" aria-live="polite"></p>
+      </div>
     </section>
   </main>
 
@@ -288,6 +288,6 @@
     <button type="button" data-tab="instalar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5"/></svg>Perfil</button>
   </nav>
 
-  <script src="app.js?v=21" defer></script>
+  <script src="app.js?v=22" defer></script>
 </body>
 </html>

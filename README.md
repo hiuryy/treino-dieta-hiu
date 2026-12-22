@@ -103,3 +103,9 @@ Ao mudar arquivos, suba o número da versão do cache em `sw.js` (`treino-dieta-
 
 - O app foi renomeado para **BoraTreInAr** (o **I** e o **A** em destaque já indicam o Coach IA): título da página, manifest (`name`/`short_name`), ícone **B** com selo **IA**, cabeçalho, tela de login/gestão, mensagem de convite e textos/prompts do Coach.
 - URL e repositório **não mudaram** (`hiuryy/treino-dieta-hiu`, https://hiuryy.github.io/treino-dieta-hiu/) para não quebrar convites já enviados nem a instalação; contas, dados locais e convites `TREINO1.`/`TREINO2.` continuam válidos. Chaves internas de `localStorage` e o Worker `treino-hiu-coach` também foram mantidos de propósito.
+
+## v22 — Gestão e Sair de volta para o admin
+
+- Causa do bug: ao reabrir o app já logado, `enterApp()` rodava no meio do `app.js`, antes de `const printProposals` ser inicializada. O `renderProfile()` quebrava (TDZ), o card de Perfil nunca era montado (sem botão Sair) e o `renderAdmin()` nunca era chamado (Gestão escondida) — mesmo logado como admin.
+- Correção: init (`wireCoach/wireAuth/enterApp/handleInviteFromUrl`) movido para o fim do arquivo, `printProposals` declarado antes do init, `renderAll()` isola cada seção com try/catch e admin reconhecido pela flag da conta (`role:'admin'`/`isAdmin`), nunca pelo nome/login. Gestão visível só para admin; Sair visível para todos.
+- Aba Perfil reordenada: Perfil e metas → Gestão (admin) → Instalar.

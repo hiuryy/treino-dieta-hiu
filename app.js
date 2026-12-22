@@ -22,7 +22,7 @@ const LEVEL_LABELS = { iniciante:'Iniciante', intermediario:'Intermediário', av
 
 function loadAuth(){
   try{ const a = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null');
-    if(a && Array.isArray(a.users)) return a; }catch(e){}
+    if(a && Array.isArray(a.users)){ a.users.forEach(u=>{ if(u && u.isAdmin===true && u.role!=='admin') u.role='admin'; }); return a; } }catch(e){}
   return { users:[], sessionUserId:null };
 }
 let auth = loadAuth();
@@ -70,7 +70,8 @@ function userGoals(){
   return { kcal:2550, protein:185, waterMl:3300, steps:9000 };
 }
 function firstName(){ const u = currentUser(); return u ? String(u.displayName || u.username).split(' ')[0] : 'Hiu'; }
-function isHiury(){ const u = currentUser(); return !!u && u.role === 'admin'; }
+function isAdminUser(u){ return !!u && (u.role === 'admin' || u.isAdmin === true); }
+function isHiury(){ return isAdminUser(currentUser()); }
 function inviteCodeFor(user){
   const payload = { v:2, username:user.username, displayName:user.displayName, salt:user.salt, hash:user.hash,
     profile:user.profile||null, goals:user.goals||null, customPlan:user.customPlan||null };
@@ -321,7 +322,7 @@ function cardioMinutesText(user){
   const custom=activeCustomPlan(user);
   if(custom) return String(custom.cardioMinutes);
   const u=user||currentUser();
-  if(u && u.role==='admin') return '15–20';
+  if(isAdminUser(u)) return '15–20';
   const goal=u && u.profile ? u.profile.goal : 'recomposicao';
   return (GOAL_PLAN_INFO[goal]||GOAL_PLAN_INFO.recomposicao).cardio;
 }
@@ -834,6 +835,7 @@ function coachGreeting(){
     personal: 'Bora, '+nome+'! Sou seu Personal IA do BoraTreInAr. Pergunte sobre técnica, carga e troca de exercício — ou toque em “📷 Foto do equipamento”, mande a foto da máquina e eu explico como executar, com vídeo da sua ficha quando o exercício corresponder.'
   };
 }
+const printProposals={}; // userId -> {plan} | {error} | {loading:true} (declarado antes do init: renderProfile usa no primeiro enterApp)
 let pendingPhoto = null; // {base64, mimeType, previewUrl, thumb, mode} — foto pertence ao modo em que foi anexada
 let coachNotice = '';
 const EQUIPMENT_PROMPT = '📷 Foto do equipamento — identifique a máquina, explique a execução passo a passo e mostre o vídeo da minha ficha se corresponder.';
@@ -1052,7 +1054,7 @@ function coachProfilePayload(user){
   const p=u.profile, g=userGoals();
   return { name:u.displayName, age:p.age, heightCm:p.heightCm, weightKg:p.weightKg, sex:p.sex,
     goal:GOAL_LABELS[p.goal]||p.goal, level:LEVEL_LABELS[p.level]||p.level, frequency:p.frequency,
-    injury:p.injury||'', goals:g, isAdmin:u.role==='admin' };
+    injury:p.injury||'', goals:g, isAdmin:isAdminUser(u) };
 }
 async function sendChat(){
   if(chatBusy) return;
@@ -1178,10 +1180,6 @@ function wireCoach(){
   }
   renderChat();
 }
-wireCoach();
-wireAuth();
-enterApp();
-handleInviteFromUrl();
 
 
 
@@ -1302,7 +1300,7 @@ function renderProfile(){
   if(!u){ box.innerHTML=''; const a=$('#adminCard'); if(a) a.hidden=true; return; }
   const p=u.profile, g=userGoals();
   box.innerHTML='<h2>Perfil e metas</h2><ul class="rules">'+
-    '<li><strong>'+esc(u.displayName)+'</strong> (@'+esc(u.username)+')'+(u.role==='admin'?' · administrador':' · usuário de teste')+'</li>'+
+    '<li><strong>'+esc(u.displayName)+'</strong> (@'+esc(u.username)+')'+(isAdminUser(u)?' · administrador':' · usuário de teste')+'</li>'+
     (p?'<li>'+p.age+' anos, '+(p.heightCm/100).toLocaleString('pt-BR',{minimumFractionDigits:2})+' m, '+String(p.weightKg).replace('.',',')+' kg · '+esc(GOAL_LABELS[p.goal]||p.goal)+' · '+esc(LEVEL_LABELS[p.level]||p.level)+' · '+p.frequency+'x/semana.</li>'+
        (p.injury?'<li>Observação: '+esc(p.injury)+'</li>':''):'<li>Perfil ainda não preenchido.</li>')+
     '<li>Metas: ~'+g.kcal.toLocaleString('pt-BR')+' kcal/dia, '+g.protein+' g de proteína, '+(g.waterMl/1000).toLocaleString('pt-BR')+' L de água, '+g.steps.toLocaleString('pt-BR')+' passos.</li>'+
@@ -1321,13 +1319,13 @@ function renderProfile(){
   const ep=$('#editProfileBtn'); if(ep) ep.addEventListener('click',()=>{ showAuth('onboarding'); prefillOnboarding(); });
   const cp=$('#changePassBtn'); if(cp) cp.addEventListener('click',()=>showAuth('change'));
   const lo=$('#logoutBtn'); if(lo) lo.addEventListener('click',()=>{ if(confirm('Sair da conta neste aparelho?')) logout(); });
-  wirePrintAreas(box);
+  try{ wirePrintAreas(box); }catch(e){ console.error(e); }
   renderAdmin();
 }
 function renderAdmin(){
   const card=$('#adminCard'); if(!card) return;
   const me=currentUser();
-  if(!me || me.role!=='admin'){ card.hidden=true; return; }
+  if(!isAdminUser(me)){ card.hidden=true; return; }
   card.hidden=false;
   const list=$('#adminUserList'); if(!list) return;
   list.innerHTML=auth.users.map(u=>{
@@ -1530,7 +1528,6 @@ function wireAuth(){
    devolve JSON, o app valida cada exercício contra a biblioteca de vídeos,
    mostra a proposta e SÓ aplica após aprovação. Aplicada na gestão, a ficha
    entra no próximo link de convite para chegar no celular do amigo. */
-const printProposals={}; // userId -> {plan} | {error} | {loading:true}
 function printProposalHtml(userId){
   const prop=printProposals[userId];
   if(!prop) return '';
@@ -1631,20 +1628,26 @@ function applyPrintProposal(userId){
   }
 }
 
-function renderAll(){ GOALS=userGoals(); renderWorkout(); renderDiet(); renderWeights(); renderProfile(); renderChat(); }
+function renderAll(){ GOALS=userGoals(); [renderWorkout,renderDiet,renderWeights,renderProfile,renderChat].forEach(fn=>{ try{ fn(); }catch(e){ console.error(e); } }); }
 
-const APP_VERSION='v21 BoraTreInAr';
+/* Init por ultimo: todas as const/let do arquivo ja inicializadas (evita TDZ no renderProfile/gestao ao reabrir logado). */
+wireCoach();
+wireAuth();
+enterApp();
+handleInviteFromUrl();
+
+const APP_VERSION='v22 BoraTreInAr';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v21')) return;
+    if(sessionStorage.getItem('sw-reloaded-v22')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v21','1');
+    sessionStorage.setItem('sw-reloaded-v22','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=21',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=22',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{

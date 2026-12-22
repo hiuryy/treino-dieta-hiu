@@ -1,6 +1,6 @@
 'use strict';
-/* Service worker v21: atualizacao agressiva. Shell network-first (cache so offline), videos cache-first. */
-const CACHE = 'boratreinar-v21';
+/* Service worker v22: atualizacao agressiva. Shell network-first (cache so offline), videos cache-first. */
+const CACHE = 'boratreinar-v22';
 const SHELL = [
   './',
   'index.html',
