@@ -1620,14 +1620,14 @@ function applyPrintProposal(userId){
 
 function renderAll(){ GOALS=userGoals(); renderWorkout(); renderDiet(); renderWeights(); renderProfile(); renderChat(); }
 
-const APP_VERSION='v18 coach por modo + treino por objetivo + print';
+const APP_VERSION='v19 layout mobile sem corte';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v18')) return;
+    if(sessionStorage.getItem('sw-reloaded-v19')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v18','1');
+    sessionStorage.setItem('sw-reloaded-v19','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{

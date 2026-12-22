@@ -88,3 +88,8 @@ Ao mudar arquivos, suba o número da versão do cache em `sw.js` (`treino-dieta-
 - **Treino por objetivo:** cada foco tem ficha própria com vídeos da biblioteca — perder gordura (descanso curto, reps altas, esteira 20–30 min), ganhar massa (básicos pesados, descanso longo, esteira 10–15 min), recomposição (ficha original) e manter (volume moderado, esteira 15–20 min). Vale para usuários novos e já criados (ex.: Juliana): a ficha segue o foco cadastrado na gestão; editar o foco troca a ficha.
 - **Print do treino:** em Perfil (próprio usuário) e na Gestão (cada amigo), botão “Enviar print do treino”. O Personal IA lê o print no backend (`task: "workout-print"`), adapta ao foco/nível e devolve JSON; o app valida os exercícios contra a biblioteca de vídeos, mostra a proposta e só aplica após aprovação. Aplicada na gestão, a ficha vai no próximo link de convite e atualiza no celular do amigo sem apagar registros/senha. Dá para remover e voltar ao plano por objetivo.
 - QA: limpar conversa apaga só o especialista atual; foto/mensagem sugerida não vazam entre usuários nem entre modos; fila/anel semanal respeitam frequência e fichas com número de dias diferente.
+
+## v19 — layout mobile sem corte
+
+- O selo de versão longo com `white-space:nowrap` estourava a topbar em telas de 360–430px e empurrava a página inteira para fora da tela (app "cortado" na lateral). Selo agora é curto (`v19 · layout`) e encolhível com reticências.
+- Trava de overflow horizontal (`overflow-x:clip` em html/body), grades com `minmax(0,1fr)` e `min-width:0` nos filhos de flex/grid (gestão, séries, semana/calendário, chat, nav inferior), hero/anel e nav inferior ajustados para 360–430px, e espaço inferior do conteúdo considerando a safe-area para a nav não cobrir o fim da página.
