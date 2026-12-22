@@ -1,13 +1,16 @@
 'use strict';
 /* Treino e Dieta do Hiu - PWA standalone, dados locais (localStorage). */
 
-/* ---------- Contas locais, login e gestão (v15) ----------
+/* ---------- Contas locais, login e gestão (v16) ----------
    Honestidade de arquitetura: as contas vivem NESTE aparelho/navegador
    (localStorage), sem servidor de contas. A senha nunca é guardada em texto
    puro: só salt + hash PBKDF2-SHA256. Para um amigo testar no celular DELE,
-   o admin gera um "código de convite" (contém login, nome, salt e hash da
-   senha inicial — nunca a senha) e manda por WhatsApp; o amigo cola o código
-   na tela de login, entra com a senha inicial e troca a senha. Os dados de
+   o admin cadastra o amigo já com idade, altura, peso e foco, e gera um
+   LINK de convite clicável (contém login, nome, perfil, metas, salt e hash
+   da senha inicial — nunca a senha) para mandar por WhatsApp; o amigo abre
+   o link e só entra com login e senha inicial, troca a senha e já cai no
+   plano pronto (pode editar o perfil depois). Códigos TREINO1. antigos
+   continuam aceitos na tela de login. Os dados de
    cada usuário ficam isolados numa chave própria do localStorage e NÃO
    sincronizam entre aparelhos: sincronização de verdade exige backend com
    banco de dados (fase monetização). */
@@ -68,16 +71,62 @@ function userGoals(){
 function firstName(){ const u = currentUser(); return u ? String(u.displayName || u.username).split(' ')[0] : 'Hiu'; }
 function isHiury(){ const u = currentUser(); return !!u && u.role === 'admin'; }
 function inviteCodeFor(user){
-  const payload = { v:1, username:user.username, displayName:user.displayName, salt:user.salt, hash:user.hash };
-  return 'TREINO1.' + btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  const payload = { v:2, username:user.username, displayName:user.displayName, salt:user.salt, hash:user.hash,
+    profile:user.profile||null, goals:user.goals||null };
+  return 'TREINO2.' + btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
 function parseInvite(code){
-  const clean = String(code||'').trim();
-  if(!clean.startsWith('TREINO1.')) throw new Error('Código inválido.');
+  const m = String(code||'').match(/TREINO[12]\.[A-Za-z0-9_-]+/);
+  if(!m) throw new Error('Convite inválido. Confira se o link foi copiado inteiro.');
+  const clean = m[0];
   const b64 = clean.slice(8).replace(/-/g,'+').replace(/_/g,'/');
   const payload = JSON.parse(decodeURIComponent(escape(atob(b64))));
-  if(!payload.username || !payload.salt || !payload.hash) throw new Error('Código incompleto.');
+  if(!payload.username || !payload.salt || !payload.hash) throw new Error('Convite incompleto.');
   return payload;
+}
+function inviteLinkFor(user){
+  const base = location.origin + location.pathname.replace(/index\.html$/,'');
+  return base + '#convite=' + inviteCodeFor(user);
+}
+function inviteMessageFor(user, password){
+  return 'Oi, ' + String(user.displayName).split(' ')[0] + '! Te cadastrei no app de treino. Abre este link:\n' +
+    inviteLinkFor(user) + '\nLogin: ' + user.username +
+    (password ? '\nSenha inicial: ' + password : '\nSenha inicial: a que eu te passar') +
+    '\nÉ só entrar com login e senha — teu plano já está pronto. No primeiro acesso você troca a senha.';
+}
+function sanitizeProfile(p){
+  if(!p || typeof p!=='object') return null;
+  const profile = {
+    age:Number(p.age), heightCm:Number(p.heightCm),
+    weightKg:Number(p.weightKg),
+    sex:p.sex==='f' ? 'f' : 'm',
+    goal:['perder','ganhar','recomposicao','manter'].includes(p.goal) ? p.goal : 'recomposicao',
+    level:['iniciante','intermediario','avancado'].includes(p.level) ? p.level : 'iniciante',
+    frequency:Math.min(6,Math.max(2,Number(p.frequency)||4)),
+    injury:String(p.injury||'').slice(0,200)
+  };
+  if(!(profile.age>=12&&profile.age<=100)||!(profile.heightCm>=120&&profile.heightCm<=230)||!(profile.weightKg>=35&&profile.weightKg<=300)) return null;
+  return profile;
+}
+function importInvite(payload){
+  const username=normalizeUsername(payload.username);
+  if(!username) throw new Error('Convite incompleto.');
+  const profile=sanitizeProfile(payload.profile);
+  const goals=profile ? computeGoals(profile) : null;
+  const existing=auth.users.find(u=>u.username===username);
+  if(existing){
+    // Já existe neste aparelho: atualiza nome/perfil/metas definidos pelo Hiury,
+    // mas preserva a senha atual (o amigo pode já ter trocado) e os registros.
+    if(payload.displayName) existing.displayName=String(payload.displayName).slice(0,60);
+    if(profile){ existing.profile=profile; existing.goals=goals; }
+    saveAuth();
+    return { user:existing, created:false };
+  }
+  const user={ id:newId(), displayName:String(payload.displayName||username).slice(0,60), username,
+    role:'user', active:true, salt:payload.salt, hash:payload.hash, profile, goals,
+    mustChangePassword:true, createdAt:new Date().toISOString() };
+  auth.users.push(user); saveAuth();
+  return { user, created:true };
 }
 
 let GOALS = { kcal: 2550, protein: 185, waterMl: 3300, steps: 9000 };
@@ -894,10 +943,11 @@ function wireCoach(){
 wireCoach();
 wireAuth();
 enterApp();
+handleInviteFromUrl();
 
 
 
-/* ---------- Login, onboarding e gestão de usuários (v15) ---------- */
+/* ---------- Login, onboarding e gestão de usuários (v16) ---------- */
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function authMsg(text, ok){
   const el=$('#authMsg'); if(!el) return;
@@ -952,6 +1002,49 @@ function prefillOnboarding(){
   set('#obWeight',p.weightKg); set('#obSex',p.sex||'m'); set('#obGoal',p.goal||'recomposicao');
   set('#obLevel',p.level||'iniciante'); set('#obFreq',p.frequency||4); set('#obInjury',p.injury||'');
 }
+function handleInviteFromUrl(){
+  const m = (location.hash||'').match(/convite=(TREINO[12]\.[A-Za-z0-9_-]+)/) ||
+            (location.search||'').match(/convite=(TREINO[12]\.[A-Za-z0-9_-]+)/);
+  if(!m) return;
+  try{
+    const { user } = importInvite(parseInvite(m[1]));
+    try{ history.replaceState(null,'',location.pathname); }catch(e){}
+    if(currentUser()){
+      renderAll();
+      alert('Convite de '+user.displayName+' reconhecido neste aparelho. O plano dele já está cadastrado; para testar como ele, saia da sua conta e entre com o login @'+user.username+'.');
+      return;
+    }
+    showAuth('login');
+    const lu=$('#loginUsername'); if(lu) lu.value=user.username;
+    authMsg('Oi, '+String(user.displayName).split(' ')[0]+'! Seu plano já está pronto. É só entrar com seu login e a senha inicial que o Hiury te passou.',true);
+    const lp=$('#loginPassword'); if(lp) lp.focus();
+  }catch(err){
+    showAuth(auth.users.length?'login':'setup');
+    authMsg(err.message||'Convite inválido.');
+  }
+}
+function readAdminProfile(){
+  const goalEl=document.querySelector('input[name="adminGoal"]:checked');
+  return sanitizeProfile({
+    age:Number($('#adminAge').value), heightCm:Number($('#adminHeight').value),
+    weightKg:parseFloat(String($('#adminWeight').value).replace(',','.')),
+    sex:$('#adminSex').value, goal:goalEl?goalEl.value:'recomposicao',
+    level:$('#adminLevel').value, frequency:Number($('#adminFreq').value),
+    injury:$('#adminInjury').value.trim()
+  });
+}
+function goalsPreviewText(profile){
+  const g=computeGoals(profile);
+  return 'Metas que ele vai receber: ~'+g.kcal.toLocaleString('pt-BR')+' kcal/dia · '+g.protein+' g de proteína · '+
+    (g.waterMl/1000).toLocaleString('pt-BR')+' L de água · '+g.steps.toLocaleString('pt-BR')+' passos · ficha Upper/Lower '+
+    profile.frequency+'x/semana ('+(LEVEL_LABELS[profile.level]||profile.level).toLowerCase()+').';
+}
+function updateAdminPreview(){
+  const box=$('#adminGoalPreview'); if(!box) return;
+  const profile=readAdminProfile();
+  box.textContent=profile ? goalsPreviewText(profile)
+    : 'Preencha idade, altura e peso para ver as metas que serão geradas para ele.';
+}
 function renderProfile(){
   const u=currentUser(); const box=$('#profileDynamic'); if(!box) return;
   if(!u){ box.innerHTML=''; const a=$('#adminCard'); if(a) a.hidden=true; return; }
@@ -982,14 +1075,32 @@ function renderAdmin(){
     const isMe=u.id===me.id;
     return '<div class="admin-user"><div class="admin-user-head"><strong>'+esc(u.displayName)+'</strong>'+
       '<span>@'+esc(u.username)+' · '+(u.role==='admin'?'admin':'teste')+' · '+(u.active===false?'desativado':'ativo')+
-      (u.profile?' · perfil ok':' · aguardando onboarding')+'</span></div>'+
-      '<details><summary>Editar / senha / convite</summary>'+
+      (u.profile?' · '+u.profile.age+' anos · '+(u.profile.heightCm/100).toLocaleString('pt-BR',{minimumFractionDigits:2})+' m · '+String(u.profile.weightKg).replace('.',',')+' kg · '+esc(GOAL_LABELS[u.profile.goal]||u.profile.goal):' · sem perfil (edite abaixo)')+'</span></div>'+
+      '<details><summary>Editar dados / senha / link de convite</summary>'+
       '<label>Nome<input type="text" data-admin-name="'+u.id+'" value="'+esc(u.displayName)+'"></label>'+
+      (u.role!=='admin' ?
+      '<div class="auth-grid">'+
+      '<label>Idade<input type="number" min="12" max="100" inputmode="numeric" data-admin-age="'+u.id+'" value="'+(u.profile?u.profile.age:'')+'"></label>'+
+      '<label>Altura (cm)<input type="number" min="120" max="230" inputmode="numeric" data-admin-height="'+u.id+'" value="'+(u.profile?u.profile.heightCm:'')+'"></label>'+
+      '<label>Peso (kg)<input type="number" min="35" max="300" step="0.1" inputmode="decimal" data-admin-weight="'+u.id+'" value="'+(u.profile?u.profile.weightKg:'')+'"></label>'+
+      '<label>Sexo<select data-admin-sex="'+u.id+'"><option value="m"'+(u.profile&&u.profile.sex==='f'?'':' selected')+'>Masculino</option><option value="f"'+(u.profile&&u.profile.sex==='f'?' selected':'')+'>Feminino</option></select></label>'+
+      '</div>'+
+      '<label>Foco / meta<select data-admin-goal="'+u.id+'">'+
+        Object.keys(GOAL_LABELS).map(k=>'<option value="'+k+'"'+(u.profile&&u.profile.goal===k?' selected':'')+'>'+esc(GOAL_LABELS[k])+'</option>').join('')+
+      '</select></label>'+
+      '<div class="auth-grid">'+
+      '<label>Nível<select data-admin-level="'+u.id+'">'+
+        Object.keys(LEVEL_LABELS).map(k=>'<option value="'+k+'"'+(u.profile&&u.profile.level===k?' selected':'')+'>'+esc(LEVEL_LABELS[k])+'</option>').join('')+
+      '</select></label>'+
+      '<label>Treinos/semana<select data-admin-freq="'+u.id+'">'+
+        [2,3,4,5,6].map(n=>'<option'+(u.profile&&u.profile.frequency===n?' selected':'')+'>'+n+'</option>').join('')+
+      '</select></label></div>'+
+      '<label>Lesão ou limitação (opcional)<input type="text" data-admin-injury="'+u.id+'" value="'+esc(u.profile?u.profile.injury||'':'')+'"></label>' : '')+
       '<label>Nova senha inicial (deixe vazio para manter)<input type="text" data-admin-pass="'+u.id+'" placeholder="mín. 6 caracteres" autocomplete="off"></label>'+
       '<div class="quick"><button type="button" data-admin-save="'+u.id+'">Salvar</button>'+
-      (u.role!=='admin'?'<button type="button" data-admin-invite="'+u.id+'">Gerar código de convite</button>':'')+
+      (u.role!=='admin'?'<button type="button" data-admin-invite="'+u.id+'">Gerar link de convite</button>':'')+
       (!isMe?'<button type="button" class="danger" data-admin-toggle="'+u.id+'">'+(u.active===false?'Reativar':'Desativar')+'</button>':'')+
-      '</div><textarea class="invite-box" data-admin-invite-box="'+u.id+'" rows="3" readonly hidden aria-label="Código de convite"></textarea>'+
+      '</div><textarea class="invite-box" data-admin-invite-box="'+u.id+'" rows="5" readonly hidden aria-label="Mensagem com link de convite"></textarea>'+
       '</details></div>';
   }).join('');
   list.querySelectorAll('[data-admin-save]').forEach(b=>b.addEventListener('click',async()=>{
@@ -997,20 +1108,29 @@ function renderAdmin(){
     const nameEl=list.querySelector('[data-admin-name="'+u.id+'"]');
     const passEl=list.querySelector('[data-admin-pass="'+u.id+'"]');
     if(nameEl && nameEl.value.trim()) u.displayName=nameEl.value.trim();
+    if(u.role!=='admin'){
+      const val=attr=>{ const el=list.querySelector('[data-admin-'+attr+'="'+u.id+'"]'); return el?el.value:''; };
+      const profile=sanitizeProfile({ age:Number(val('age')), heightCm:Number(val('height')),
+        weightKg:parseFloat(String(val('weight')).replace(',','.')), sex:val('sex'), goal:val('goal'),
+        level:val('level'), frequency:Number(val('freq')), injury:val('injury').trim() });
+      if(!profile){ alert('Confira idade (12–100), altura em cm (120–230) e peso em kg (35–300) de '+u.displayName+'.'); return; }
+      u.profile=profile; u.goals=computeGoals(profile);
+    }
     if(passEl && passEl.value){
       if(passEl.value.length<6){ alert('A senha precisa ter pelo menos 6 caracteres.'); return; }
       const {salt,hash}=await hashPassword(passEl.value);
       u.salt=salt; u.hash=hash; if(u.id!==me.id) u.mustChangePassword=true;
     }
-    saveAuth(); renderProfile(); alert('Usuário atualizado.');
+    saveAuth(); renderProfile(); alert('Usuário atualizado.'+(u.profile&&u.role!=='admin'?' '+goalsPreviewText(u.profile)+' Gere um novo link para ele receber os dados atualizados.':''));
   }));
   list.querySelectorAll('[data-admin-invite]').forEach(b=>b.addEventListener('click',async()=>{
     const u=auth.users.find(x=>x.id===b.dataset.adminInvite); if(!u) return;
+    if(!u.profile){ alert('Preencha idade, altura, peso e foco de '+u.displayName+' e salve antes de gerar o link.'); return; }
     const box=list.querySelector('[data-admin-invite-box="'+u.id+'"]');
-    const code=inviteCodeFor(u);
-    if(box){ box.hidden=false; box.value=code; box.select(); }
-    try{ await navigator.clipboard.writeText(code); alert('Código de convite copiado. Mande para '+u.displayName+' junto com o login @'+u.username+' e a senha inicial que você definiu.'); }
-    catch(e){ alert('Copie o código de convite da caixa abaixo e mande para '+u.displayName+'.'); }
+    const message=inviteMessageFor(u);
+    if(box){ box.hidden=false; box.value=message; box.select(); }
+    try{ await navigator.clipboard.writeText(message); alert('Mensagem com o link de convite copiada. Cole no WhatsApp de '+u.displayName+' e complete a senha inicial.'); }
+    catch(e){ alert('Copie a mensagem com o link da caixa abaixo e mande para '+u.displayName+'.'); }
   }));
   list.querySelectorAll('[data-admin-toggle]').forEach(b=>b.addEventListener('click',()=>{
     const u=auth.users.find(x=>x.id===b.dataset.adminToggle); if(!u) return;
@@ -1043,7 +1163,7 @@ function wireAuth(){
     e.preventDefault();
     const username=normalizeUsername($('#loginUsername').value);
     const user=auth.users.find(u=>u.username===username);
-    if(!user){ authMsg('Usuário não encontrado neste aparelho. Se recebeu um convite, cole o código abaixo primeiro.'); return; }
+    if(!user){ authMsg('Usuário não encontrado neste aparelho. Se recebeu um convite, abra o link que o Hiury te mandou.'); return; }
     if(user.active===false){ authMsg('Este usuário foi desativado pelo administrador.'); return; }
     if(!(await verifyPassword(user,$('#loginPassword').value))){ authMsg('Senha incorreta.'); return; }
     auth.sessionUserId=user.id; saveAuth(); enterApp();
@@ -1052,17 +1172,12 @@ function wireAuth(){
   if(invite) invite.addEventListener('submit',e=>{
     e.preventDefault();
     try{
-      const payload=parseInvite($('#inviteCode').value);
-      const username=normalizeUsername(payload.username);
-      if(auth.users.some(u=>u.username===username)) throw new Error('Esse usuário já existe neste aparelho. É só entrar com login e senha.');
-      auth.users.push({ id:newId(), displayName:String(payload.displayName||username).slice(0,60), username,
-        role:'user', active:true, salt:payload.salt, hash:payload.hash, profile:null, goals:null,
-        mustChangePassword:true, createdAt:new Date().toISOString() });
-      saveAuth();
-      $('#loginUsername').value=username;
-      authMsg('Convite aceito! Agora entre com a senha inicial que o Hiury te passou.',true);
+      const { user }=importInvite(parseInvite($('#inviteCode').value));
+      showAuth('login');
+      $('#loginUsername').value=user.username;
+      authMsg('Convite aceito, '+String(user.displayName).split(' ')[0]+'! Seu plano já está pronto — entre com a senha inicial que o Hiury te passou.',true);
       $('#loginPassword').focus();
-    }catch(err){ authMsg(err.message||'Código de convite inválido.'); }
+    }catch(err){ authMsg(err.message||'Convite inválido.'); }
   });
   const change=$('#changeForm');
   if(change) change.addEventListener('submit',async e=>{
@@ -1099,38 +1214,49 @@ function wireAuth(){
     alert('Plano criado, '+firstName()+'! Metas: '+u.goals.kcal.toLocaleString('pt-BR')+' kcal · '+u.goals.protein+' g de proteína · '+(u.goals.waterMl/1000).toLocaleString('pt-BR')+' L de água · '+u.goals.steps.toLocaleString('pt-BR')+' passos. Ficha Upper/Lower na aba Treino e dieta na aba Dieta.');
   });
   const create=$('#adminCreateForm');
-  if(create) create.addEventListener('submit',async e=>{
-    e.preventDefault();
-    const msg=$('#adminMsg');
-    try{
-      const user=await createUser({ displayName:$('#adminName').value, username:$('#adminUsername').value,
-        password:$('#adminPassword').value, role:'user', mustChangePassword:true });
-      const code=inviteCodeFor(user);
-      const box=$('#adminInviteResult');
-      if(box){ box.hidden=false; box.value='Convite para '+user.displayName+'\nLogin: @'+user.username+'\nSenha inicial: (a que você definiu — mande separada)\nCódigo: '+code; }
-      try{ await navigator.clipboard.writeText(code); }catch(err){}
-      if(msg) msg.textContent='Usuário @'+user.username+' criado. Código de convite gerado abaixo (copiado, se o aparelho permitiu).';
-      create.reset(); renderAdmin();
-    }catch(err){ if(msg) msg.textContent=err.message||'Não deu para criar o usuário.'; }
-  });
+  if(create){
+    create.addEventListener('input',updateAdminPreview);
+    create.addEventListener('change',updateAdminPreview);
+    updateAdminPreview();
+    create.addEventListener('submit',async e=>{
+      e.preventDefault();
+      const msg=$('#adminMsg');
+      try{
+        const profile=readAdminProfile();
+        if(!profile) throw new Error('Confira idade (12–100), altura em cm (120–230) e peso em kg (35–300) do amigo.');
+        const password=$('#adminPassword').value;
+        const user=await createUser({ displayName:$('#adminName').value, username:$('#adminUsername').value,
+          password, role:'user', profile, goals:computeGoals(profile), mustChangePassword:true });
+        const message=inviteMessageFor(user,password);
+        const box=$('#adminInviteResult');
+        if(box){ box.hidden=false; box.value=message; box.select(); }
+        let copied=false;
+        try{ await navigator.clipboard.writeText(message); copied=true; }catch(err){}
+        if(msg) msg.textContent='Usuário @'+user.username+' criado com o plano pronto. '+(copied?'Mensagem com o link copiada — é só colar no WhatsApp dele.':'Copie a mensagem com o link abaixo e mande no WhatsApp dele.');
+        create.reset(); updateAdminPreview(); renderAdmin();
+        const box2=$('#adminInviteResult');
+        if(box2){ box2.hidden=false; box2.value=message; }
+      }catch(err){ if(msg) msg.textContent=err.message||'Não deu para criar o usuário.'; }
+    });
+  }
   const back=$('#authBackToApp');
   if(back) back.addEventListener('click',()=>enterApp());
 }
 
 function renderAll(){ GOALS=userGoals(); renderWorkout(); renderDiet(); renderWeights(); renderProfile(); renderChat(); }
 
-const APP_VERSION='v15 login + gestão de usuários de teste';
+const APP_VERSION='v16 gestão completa + link de convite';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v15')) return;
+    if(sessionStorage.getItem('sw-reloaded-v16')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v15','1');
+    sessionStorage.setItem('sw-reloaded-v16','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=15',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=16',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{

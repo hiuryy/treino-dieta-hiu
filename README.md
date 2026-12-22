@@ -65,3 +65,10 @@ Ao mudar arquivos, suba o número da versão do cache em `sw.js` (`treino-dieta-
 ## Publicação (GitHub Pages)
 Versão publicada em https://hiuryy.github.io/treino-dieta-hiu/ a partir da branch `main` (raiz).
 Os vídeos são MP4 comprimidos (640px, sem áudio) codificados em base64 (`videos/*.mp4.b64`) e decodificados no próprio app para Blob — tocam incorporados e ficam em cache offline pelo service worker. Ícones: SVG + PNG em data URI no manifest.
+
+## v16 — gestão completa + link de convite clicável
+
+- Na gestão, o Hiury cadastra o amigo completo: nome, login, senha inicial, idade, altura, peso, sexo, foco marcável (perder peso/gordura, ganhar massa, recomposição = perder gordura + ganhar massa, manter), nível e frequência. As metas geradas aparecem na tela para conferir antes de criar.
+- O convite vira **link clicável** (`#convite=TREINO2.…`) com mensagem pronta para o WhatsApp (link + login + senha inicial). O amigo abre o link e só entra com login e senha, troca a senha e já cai no plano pronto — sem onboarding. Ele pode editar perfil/metas depois em Perfil → Editar perfil e metas.
+- Editar um usuário na gestão também permite corrigir idade/altura/peso/foco e gerar novo link com os dados atualizados; reabrir o link no aparelho do amigo preserva a senha já trocada e os registros.
+- Códigos `TREINO1.` da v15 continuam aceitos colando na tela de login.

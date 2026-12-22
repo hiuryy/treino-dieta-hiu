@@ -13,12 +13,12 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAFBklEQVR4nO3dP08UQRjH8cFYmlCQQAydsZGahs5QUlJYWRFqX5Ghsqa0tLWhNTZKR0xI6HwBFpvg5XZ/u/P/ntn5fko8OXbm67Prnuft7R+dOGDKi13/ALCLOCARByTigEQckIgDEnFAIg5IL2s+2cHtac2nW6Wny7tqz7VX+g4pQZRTOpRScdBETYUqyR8HWexK9kRyxrGYxd+Pv3I9V7defXk7/4CMiWSLQ5VBEOWoUHL1kSEOstitcomkxjFZBlnUN5lIYh9JcYzLIIvdGieS0kf8HVLKMGi8BSl/eYycHFtPSRbWbI2QuPkRMzkow76tTYmbH8FxUEYr0vsIi4My2pLYR/wFKWU0IWWbAuLgRZMVCNpE3zg4obQr+uQSc1qhjObEbZlXHJxQVsZzQ4MnB2OjUREbtxwHY2OVfLY1bHIwNpoWun28NQHSQhybw4exsQKbm7h4ZmFyQCIOSMQBaS4OLjhWyf+yg8kBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQekqh+p8ebzt8mv31+f1/wxmmBhrSrFoQ5181dJZGBnrWqcVuaPNvRh62ZqrbjmgFQ8jqDGOx8e1taKyQGJOCARByTigFT1JliErf/9v/X3c7d1OKYnx/ijZRY//s6y5g7Hbhxq4YwvqNLi4RiNY37JLC/opEYPx2IcPotldkHH2j0ci3HACOKARByQiAMScUAiDkjEAYk4IFl/4a2Oh5vHra8cXx3u5Ccxpes4xk2Mf6nnSvo9rcyUEfGwVeo0jqAt77aPHuOI2Ow++zB3zXH3/ev73588Hxnx/V//jPywy4ebxz/v7iJ+o//hfPgR8e0L6mtyRJeR5bc3p684EIQ4IHUUR5aTQldnlo7iQCjigEQckIgDEnFA6iiOuPubJb5JKzqKA6GIA1JfcSSeFLo6pziDr8qenl14vnH09Owi6hkO415/P746dC7mGf0Px9r/l9fX5BhE/Mu/Pv+xYI9xuMDN7rMM120cznvLuy3DGbzmqOl543lrwqSu43hGCpP6Pa1gEXFAIg5IxAGJOCARByTigEQckCzG4fNZAsY/b2BTu4djMQ63tFg2l3JGo4djNA6nl8zsUs5r8XDsxuGmFs7yUi5q7nCsv/BmfPlCtXU4picHdos4IBEHJOKAVDyO++vzQg9eH2trxeSAVCMOz8Y7HxsDU2tV6T7HcDDqHV1kscnOWlW9CUYE/iysFdcckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAmovj6fL/x4t4fi4E7Nvcys0tHmNyQCIOSMQBaSEOLjtWxv+CwzE5MCMsDoZH00K3bzmOxeGDFvlsa/BpheHRqIiN84qD4bEynhsac0HK8GhO3Jb5xrHVGn00ZGuz/M8DAZODk8sKBG1i/H0OhkcTUrYpLA5OLm2JPqEMgicHfbQisQwXd1qhD/vSy3DO7e0fncQ9/cHt6dZX2vpIgLUa/1mN/ptE/AXp+CkZITuXsQyXMjkG4/nhGCG7MPknM/HuQ2ocTvThSKQWNbDT70tliGNAIvWVy2KQLQ6n+3hGKOkWL+wy3sjOGcdgMREUkv31jfxxDEikpkIve5WK4xmVlFP6pdDicWwilHQ1XxuvGgfawlsTIBEHJOKARByQiAMScUAiDkjEAekf5uCQ40/dThEAAAAASUVORK5CYII=">
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><span class="brand-mark" aria-hidden="true">H</span><div><p class="eyebrow">Treino Hiu</p><p class="brand-sub" id="brandSub">Upper/Lower</p></div></div>
-    <span class="version-pill">v15 · login + gestão</span>
+    <span class="version-pill">v16 · gestão + link de convite</span>
     <button id="installBtn" class="install" type="button" hidden>Instalar</button>
   </header>
 
@@ -38,10 +38,10 @@
           <label>Repita a senha<input type="password" id="setupPassword2" autocomplete="new-password" required></label>
           <button type="submit" class="coach-cta" style="border:0;width:100%;cursor:pointer">Criar meu acesso e entrar</button>
         </form>
-        <details class="auth-invite"><summary>Recebi um código de convite</summary>
-          <p class="muted">Cole o código que o Hiury te mandou. Depois entre com o login e a senha inicial.</p>
+        <details class="auth-invite"><summary>Recebi um convite</summary>
+          <p class="muted">Normalmente é só abrir o link que o Hiury te mandou. Se ele te passou um código, cole aqui. Depois entre com o login e a senha inicial — seu plano já vem pronto.</p>
           <form id="inviteForm" class="auth-form">
-            <label>Código de convite<textarea id="inviteCode" rows="3" placeholder="TREINO1...."></textarea></label>
+            <label>Link ou código de convite<textarea id="inviteCode" rows="3" placeholder="Cole o link ou o código TREINO...."></textarea></label>
             <button type="submit" class="btn-postpone" style="width:100%">Aceitar convite</button>
           </form>
         </details>
@@ -54,10 +54,10 @@
           <label>Senha<input type="password" id="loginPassword" autocomplete="current-password" required></label>
           <button type="submit" class="coach-cta" style="border:0;width:100%;cursor:pointer">Entrar</button>
         </form>
-        <details class="auth-invite"><summary>Recebi um código de convite</summary>
-          <p class="muted">Cole o código que o Hiury te mandou. Depois entre com o login e a senha inicial.</p>
+        <details class="auth-invite"><summary>Recebi um convite</summary>
+          <p class="muted">Normalmente é só abrir o link que o Hiury te mandou. Se ele te passou um código, cole aqui. Depois entre com o login e a senha inicial — seu plano já vem pronto.</p>
           <form id="inviteForm2" class="auth-form" onsubmit="return false">
-            <label>Código de convite<textarea id="inviteCode2" rows="3" placeholder="TREINO1...."></textarea></label>
+            <label>Link ou código de convite<textarea id="inviteCode2" rows="3" placeholder="Cole o link ou o código TREINO...."></textarea></label>
             <button type="button" class="btn-postpone" style="width:100%" onclick="document.getElementById('inviteCode').value=document.getElementById('inviteCode2').value;document.getElementById('inviteForm').requestSubmit()">Aceitar convite</button>
           </form>
         </details>
@@ -234,15 +234,38 @@
       <div class="card" id="profileDynamic"></div>
       <div class="card" id="adminCard" hidden>
         <h2>Gestão de usuários de teste</h2>
-        <p class="muted">Só o administrador vê esta área. Crie o login do amigo, defina uma senha inicial e gere o <strong>código de convite</strong>: mande o código + login + senha inicial para ele (ex.: WhatsApp). No celular dele, ele cola o código na tela de login, entra, troca a senha e preenche idade, altura, peso e foco — o app gera metas e ficha para ele. Contas e dados ficam em cada aparelho, sem sincronização nesta fase.</p>
+        <p class="muted">Só o administrador vê esta área. Você cadastra o amigo <strong>completo</strong> — idade, altura, peso e foco — confere as metas geradas e manda o <strong>link de convite</strong> no WhatsApp dele. Ao abrir o link, ele só entra com login e senha: o plano já está pronto (ele pode editar depois, a critério dele). Contas e dados ficam em cada aparelho, sem sincronização nesta fase.</p>
         <form id="adminCreateForm" class="auth-form">
           <label>Nome do amigo<input type="text" id="adminName" placeholder="ex.: Gustavo Miguel" required></label>
-          <label>Login<input type="text" id="adminUsername" placeholder="ex.: gustavo" autocapitalize="none" required></label>
-          <label>Senha inicial<input type="text" id="adminPassword" placeholder="mín. 6 caracteres" autocomplete="off" required></label>
-          <button type="submit" class="coach-cta" style="border:0;width:100%;cursor:pointer">Criar usuário e gerar convite</button>
+          <div class="auth-grid">
+            <label>Login<input type="text" id="adminUsername" placeholder="ex.: gustavo" autocapitalize="none" required></label>
+            <label>Senha inicial<input type="text" id="adminPassword" placeholder="mín. 6 caracteres" autocomplete="off" required></label>
+          </div>
+          <div class="auth-grid">
+            <label>Idade<input type="number" id="adminAge" min="12" max="100" inputmode="numeric" placeholder="ex.: 25" required></label>
+            <label>Altura (cm)<input type="number" id="adminHeight" min="120" max="230" inputmode="numeric" placeholder="ex.: 175" required></label>
+            <label>Peso (kg)<input type="number" id="adminWeight" min="35" max="300" step="0.1" inputmode="decimal" placeholder="ex.: 80" required></label>
+            <label>Sexo<select id="adminSex"><option value="m">Masculino</option><option value="f">Feminino</option></select></label>
+          </div>
+          <fieldset class="goal-fieldset">
+            <legend>Foco / meta dele</legend>
+            <div class="goal-options">
+              <label class="goal-option"><input type="radio" name="adminGoal" value="perder"><span>🔥 Perder peso / gordura</span></label>
+              <label class="goal-option"><input type="radio" name="adminGoal" value="ganhar"><span>💪 Ganhar massa muscular</span></label>
+              <label class="goal-option"><input type="radio" name="adminGoal" value="recomposicao" checked><span>⚖️ Perder gordura + ganhar massa (recomposição)</span></label>
+              <label class="goal-option"><input type="radio" name="adminGoal" value="manter"><span>🧭 Manter peso e condicionamento</span></label>
+            </div>
+          </fieldset>
+          <div class="auth-grid">
+            <label>Nível<select id="adminLevel"><option value="iniciante">Iniciante</option><option value="intermediario">Intermediário</option><option value="avancado">Avançado</option></select></label>
+            <label>Treinos/semana<select id="adminFreq"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select></label>
+          </div>
+          <label>Lesão ou limitação? (opcional)<input type="text" id="adminInjury" placeholder="ex.: joelho direito; ou deixe vazio"></label>
+          <p class="goal-preview" id="adminGoalPreview" aria-live="polite"></p>
+          <button type="submit" class="coach-cta" style="border:0;width:100%;cursor:pointer">Criar usuário e gerar link de convite</button>
         </form>
         <p class="muted" id="adminMsg" aria-live="polite"></p>
-        <textarea id="adminInviteResult" class="invite-box" rows="4" readonly hidden aria-label="Convite gerado"></textarea>
+        <textarea id="adminInviteResult" class="invite-box" rows="6" readonly hidden aria-label="Mensagem com link de convite"></textarea>
         <h3 class="fold-h">Usuários neste aparelho</h3>
         <div id="adminUserList"></div>
       </div>
@@ -257,6 +280,6 @@
     <button type="button" data-tab="instalar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5"/></svg>Perfil</button>
   </nav>
 
-  <script src="app.js?v=15" defer></script>
+  <script src="app.js?v=16" defer></script>
 </body>
 </html>
