@@ -1,5 +1,5 @@
 'use strict';
-/* Treino e Dieta do Hiu - PWA standalone, dados locais (localStorage). */
+/* BoraTreInAr - PWA standalone, dados locais (localStorage). */
 
 /* ---------- Contas locais, login e gestão (v18) ----------
    Honestidade de arquitetura: as contas vivem NESTE aparelho/navegador
@@ -90,7 +90,7 @@ function inviteLinkFor(user){
   return base + '#convite=' + inviteCodeFor(user);
 }
 function inviteMessageFor(user, password){
-  return 'Oi, ' + String(user.displayName).split(' ')[0] + '! Te cadastrei no app de treino. Abre este link:\n' +
+  return 'Oi, ' + String(user.displayName).split(' ')[0] + '! Te cadastrei no BoraTreInAr 💪 Abre este link:\n' +
     inviteLinkFor(user) + '\nLogin: ' + user.username +
     (password ? '\nSenha inicial: ' + password : '\nSenha inicial: a que eu te passar') +
     '\nÉ só entrar com login e senha — teu plano já está pronto. O app vai pedir para você trocar a senha inicial, mas dá para fazer depois.';
@@ -810,7 +810,7 @@ $('#installBtn').addEventListener('click',async()=>{
   $('#installStatus').textContent=choice.outcome==='accepted'?'Instalando… abra pelo ícone novo na tela inicial.':'Instalação cancelada. Você pode instalar depois pelos três pontinhos do Chrome.';
   deferredInstall=null; $('#installBtn').hidden=true;
 });
-window.addEventListener('appinstalled',()=>{ $('#installStatus').textContent='App instalado. Abra pelo ícone “Treino Hiu” na tela inicial.'; $('#installBtn').hidden=true; });
+window.addEventListener('appinstalled',()=>{ $('#installStatus').textContent='App instalado. Abra pelo ícone “BoraTreInAr” na tela inicial.'; $('#installBtn').hidden=true; });
 if(window.matchMedia('(display-mode: standalone)').matches){ $('#installStatus').textContent='Você já está usando o app instalado, em tela cheia.'; }
 
 
@@ -830,8 +830,8 @@ function coachQuick(){
 function coachGreeting(){
   const g=userGoals(), nome=firstName();
   return {
-    nutri: 'Oi, '+nome+'! Sou sua Nutricionista IA. Pergunte sobre refeições ou mande a foto do prato que eu estimo calorias e macros item a item e encaixo nas suas metas ('+g.kcal.toLocaleString('pt-BR')+' kcal · '+g.protein+' g de proteína).',
-    personal: 'Bora, '+nome+'! Sou seu Personal IA. Pergunte sobre técnica, carga e troca de exercício — ou toque em “📷 Foto do equipamento”, mande a foto da máquina e eu explico como executar, com vídeo da sua ficha quando o exercício corresponder.'
+    nutri: 'Oi, '+nome+'! Sou sua Nutricionista IA do BoraTreInAr. Pergunte sobre refeições ou mande a foto do prato que eu estimo calorias e macros item a item e encaixo nas suas metas ('+g.kcal.toLocaleString('pt-BR')+' kcal · '+g.protein+' g de proteína).',
+    personal: 'Bora, '+nome+'! Sou seu Personal IA do BoraTreInAr. Pergunte sobre técnica, carga e troca de exercício — ou toque em “📷 Foto do equipamento”, mande a foto da máquina e eu explico como executar, com vídeo da sua ficha quando o exercício corresponder.'
   };
 }
 let pendingPhoto = null; // {base64, mimeType, previewUrl, thumb, mode} — foto pertence ao modo em que foi anexada
@@ -1633,18 +1633,18 @@ function applyPrintProposal(userId){
 
 function renderAll(){ GOALS=userGoals(); renderWorkout(); renderDiet(); renderWeights(); renderProfile(); renderChat(); }
 
-const APP_VERSION='v20 card do coach por especialista';
+const APP_VERSION='v21 BoraTreInAr';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v20')) return;
+    if(sessionStorage.getItem('sw-reloaded-v21')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v20','1');
+    sessionStorage.setItem('sw-reloaded-v21','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=18',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=21',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{

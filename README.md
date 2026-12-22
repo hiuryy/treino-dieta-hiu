@@ -1,4 +1,4 @@
-# Treino e Dieta do Hiu — PWA standalone
+# BoraTreInAr — PWA standalone
 
 App instalável de verdade (PWA), fora de qualquer artefato: ficha Upper/Lower 4x/semana na Academia Gaviões, vídeos reais de execução incorporados dentro do app, pré-baixados para uso offline (biblioteca livre wger.de CC-BY-SA 4.0, Wikimedia Commons domínio público e 4 gerados para a ficha; sem vídeo do YouTube), registro de séries/carga, peso/cintura e checklist de dieta. Tudo é salvo no aparelho, em `localStorage`; não há servidor, conta nem envio de dados.
 
@@ -25,7 +25,7 @@ python3 -m http.server 8000
 
 Abra `http://localhost:8000` no Chrome. Em DevTools → Application, confira:
 
-- **Manifest**: “Treino e Dieta do Hiu”, ícones sem erro, `display: standalone`.
+- **Manifest**: “BoraTreInAr”, ícones sem erro, `display: standalone`.
 - **Service Workers**: `sw.js` ativo; em **Cache Storage**, o cache `treino-dieta-hiu-v2` com o app shell.
 - Recarregue com a rede desligada (DevTools → Network → Offline): o app deve abrir do cache.
 - O botão **Instalar app** aparece quando o Chrome dispara `beforeinstallprompt` (em localhost e em HTTPS).
@@ -41,7 +41,7 @@ Nada foi publicado ainda; estes são os passos para quando o Hiury autorizar e t
    cd treino-dieta-pwa
    git init
    git add .
-   git commit -m "Treino e Dieta do Hiu PWA"
+   git commit -m "BoraTreInAr PWA"
    git branch -M main
    git remote add origin https://github.com/SEU-USUARIO/treino-dieta-pwa.git
    git push -u origin main
@@ -49,7 +49,7 @@ Nada foi publicado ainda; estes são os passos para quando o Hiury autorizar e t
 
 3. No GitHub: **Settings → Pages → Build and deployment → Source: Deploy from a branch**, branch `main`, pasta `/ (root)`. Salve.
 4. Aguarde a URL `https://SEU-USUARIO.github.io/treino-dieta-pwa/` ficar no ar (HTTPS, requisito de PWA).
-5. No celular, abra essa URL no **Chrome**, toque em **Instalar app** (no app ou nos três pontinhos do Chrome). O ícone “Treino Hiu” vai para a tela inicial e abre em tela cheia, sem baixar o app da Muse.
+5. No celular, abra essa URL no **Chrome**, toque em **Instalar app** (no app ou nos três pontinhos do Chrome). O ícone “BoraTreInAr” vai para a tela inicial e abre em tela cheia, sem baixar o app da Muse.
 6. Abra uma vez com internet para o service worker guardar o cache; depois funciona offline na academia.
 
 ### Atualizações futuras
@@ -98,3 +98,8 @@ Ao mudar arquivos, suba o número da versão do cache em `sw.js` (`treino-dieta-
 
 - Na aba Coach, o card de ação acompanha o especialista: **Nutricionista** mostra “🥗 Vai comer agora? / 📷 Foto da refeição”; **Personal** mostra “🏋️ Máquina nova na academia? / 📷 Foto do equipamento”. Perguntas rápidas, placeholder, saudação e legenda da foto já seguiam o modo e foram conferidos.
 - Causa do bug da v19: `.equipment-card{display:grid}` anulava o atributo `hidden`, então o card do Personal aparecia mesmo com a Nutricionista selecionada. Correção global: `[hidden]{display:none!important}`.
+
+## v21 — novo nome: BoraTreInAr
+
+- O app foi renomeado para **BoraTreInAr** (o **I** e o **A** em destaque já indicam o Coach IA): título da página, manifest (`name`/`short_name`), ícone **B** com selo **IA**, cabeçalho, tela de login/gestão, mensagem de convite e textos/prompts do Coach.
+- URL e repositório **não mudaram** (`hiuryy/treino-dieta-hiu`, https://hiuryy.github.io/treino-dieta-hiu/) para não quebrar convites já enviados nem a instalação; contas, dados locais e convites `TREINO1.`/`TREINO2.` continuam válidos. Chaves internas de `localStorage` e o Worker `treino-hiu-coach` também foram mantidos de propósito.

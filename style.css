@@ -1,4 +1,4 @@
-/* Treino Hiu v7 — premium design system */
+/* BoraTreInAr — premium design system */
 :root{
   --bg:#07090d;--surface:#10141c;--surface2:#161c28;--surface3:#1d2536;
   --text:#f5f7fa;--muted:#9aa7ba;--faint:#6b788e;--line:rgba(255,255,255,.08);
@@ -21,6 +21,9 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 .brand-mark{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,var(--accent),#6ee7a0);color:var(--accent-ink);
   display:grid;place-items:center;font-weight:900;font-size:1.25rem;box-shadow:0 8px 22px rgba(184,243,77,.28)}
 .eyebrow{margin:0;font-weight:800;letter-spacing:.02em;font-size:1rem}
+.brand-ia{color:var(--accent)}
+.brand-mark{position:relative}
+.brand-mark-ia{position:absolute;right:-7px;bottom:-7px;background:#07090d;color:var(--accent);font-size:.52rem;font-weight:900;letter-spacing:.04em;line-height:1;padding:3px 5px;border-radius:999px;border:1px solid rgba(184,243,77,.55)}
 .brand-sub{margin:0;color:var(--muted);font-size:.8rem}
 .version-pill{font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);
   background:var(--accent-soft);border:1px solid rgba(184,243,77,.35);padding:6px 10px;border-radius:999px;white-space:nowrap}
