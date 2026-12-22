@@ -18,7 +18,7 @@
 <body>
   <header class="topbar">
     <div class="brand"><span class="brand-mark" aria-hidden="true">H</span><div><p class="eyebrow">Treino Hiu</p><p class="brand-sub" id="brandSub">Upper/Lower</p></div></div>
-    <span class="version-pill">v19 · layout</span>
+    <span class="version-pill">v20 · coach</span>
     <button id="installBtn" class="install" type="button" hidden>Instalar</button>
   </header>
 
@@ -189,7 +189,13 @@
           <button type="button" data-coach-mode="nutri" class="active">🥗 Nutricionista</button>
           <button type="button" data-coach-mode="personal">🏋️ Personal</button>
         </div>
-        <div id="equipmentCard" class="equipment-card" hidden>
+        <div id="mealCard" class="equipment-card coach-action-card" hidden>
+          <strong>🥗 Vai comer agora?</strong>
+          <span>Tire foto do prato que eu analiso item a item: calorias e macros de cada item, total da refeição e como encaixa nas suas metas do dia.</span>
+          <button type="button" id="mealCoachPhotoBtn" class="coach-cta" style="border:0;width:100%;cursor:pointer">📷 Foto da refeição</button>
+          <input type="file" id="mealCoachPhotoInput" accept="image/*" capture="environment" hidden>
+        </div>
+        <div id="equipmentCard" class="equipment-card coach-action-card" hidden>
           <strong>🏋️ Máquina nova na academia?</strong>
           <span>Tire foto do equipamento que eu identifico, explico a execução passo a passo e mostro o vídeo do exercício da sua ficha quando corresponder.</span>
           <button type="button" id="equipmentPhotoBtn" class="coach-cta" style="border:0;width:100%;cursor:pointer">📷 Foto do equipamento</button>

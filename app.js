@@ -899,6 +899,8 @@ function renderChat(){
     b.classList.toggle('active', b.dataset.coachMode === coach.mode));
   const equipCard = chatEl('equipmentCard');
   if(equipCard) equipCard.hidden = coach.mode !== 'personal';
+  const mealCard = chatEl('mealCard');
+  if(mealCard) mealCard.hidden = coach.mode !== 'nutri';
   const photoBtn = chatEl('chatPhotoBtn');
   if(photoBtn){
     photoBtn.setAttribute('aria-label', coach.mode === 'personal' ? 'Enviar foto do equipamento' : 'Anexar foto da refeição');
@@ -1149,6 +1151,17 @@ function wireCoach(){
       setCoachMode('nutri');
       const navBtn = document.querySelector('[data-tab="coach"]');
       if(navBtn) navBtn.click();
+      await attachPhoto(file, 'nutri');
+    });
+  }
+  // Card da Nutricionista: foto da refeicao/prato
+  const mealCoachBtn = chatEl('mealCoachPhotoBtn'), mealCoachInput = chatEl('mealCoachPhotoInput');
+  if(mealCoachBtn && mealCoachInput){
+    mealCoachBtn.addEventListener('click', () => mealCoachInput.click());
+    mealCoachInput.addEventListener('change', async () => {
+      const file = mealCoachInput.files[0]; mealCoachInput.value = '';
+      if(!file) return;
+      setCoachMode('nutri');
       await attachPhoto(file, 'nutri');
     });
   }
@@ -1620,14 +1633,14 @@ function applyPrintProposal(userId){
 
 function renderAll(){ GOALS=userGoals(); renderWorkout(); renderDiet(); renderWeights(); renderProfile(); renderChat(); }
 
-const APP_VERSION='v19 layout mobile sem corte';
+const APP_VERSION='v20 card do coach por especialista';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v19')) return;
+    if(sessionStorage.getItem('sw-reloaded-v20')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v19','1');
+    sessionStorage.setItem('sw-reloaded-v20','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{

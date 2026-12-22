@@ -93,3 +93,8 @@ Ao mudar arquivos, suba o número da versão do cache em `sw.js` (`treino-dieta-
 
 - O selo de versão longo com `white-space:nowrap` estourava a topbar em telas de 360–430px e empurrava a página inteira para fora da tela (app "cortado" na lateral). Selo agora é curto (`v19 · layout`) e encolhível com reticências.
 - Trava de overflow horizontal (`overflow-x:clip` em html/body), grades com `minmax(0,1fr)` e `min-width:0` nos filhos de flex/grid (gestão, séries, semana/calendário, chat, nav inferior), hero/anel e nav inferior ajustados para 360–430px, e espaço inferior do conteúdo considerando a safe-area para a nav não cobrir o fim da página.
+
+## v20 — card do Coach por especialista
+
+- Na aba Coach, o card de ação acompanha o especialista: **Nutricionista** mostra “🥗 Vai comer agora? / 📷 Foto da refeição”; **Personal** mostra “🏋️ Máquina nova na academia? / 📷 Foto do equipamento”. Perguntas rápidas, placeholder, saudação e legenda da foto já seguiam o modo e foram conferidos.
+- Causa do bug da v19: `.equipment-card{display:grid}` anulava o atributo `hidden`, então o card do Personal aparecia mesmo com a Nutricionista selecionada. Correção global: `[hidden]{display:none!important}`.
