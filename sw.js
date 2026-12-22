@@ -1,6 +1,6 @@
 'use strict';
-/* Service worker v24: atualizacao agressiva. Shell network-first (cache so offline), videos cache-first. */
-const CACHE = 'bemvivia-v24';
+/* Service worker v25: atualizacao agressiva. Shell network-first (cache so offline), videos cache-first. */
+const CACHE = 'bemvivia-v25';
 const SHELL = [
   './',
   'index.html',

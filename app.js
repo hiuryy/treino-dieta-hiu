@@ -840,9 +840,10 @@ const printSelections={}; // userId -> [{file,url}] prints escolhidos aguardando
 const MAX_PRINTS=20;
 let pendingPhoto = null; // {base64, mimeType, previewUrl, thumb, mode} — foto pertence ao modo em que foi anexada
 let coachNotice = '';
-const EQUIPMENT_PROMPT = '📷 Foto do equipamento — identifique a máquina, explique a execução passo a passo e mostre o vídeo da minha ficha se corresponder.';
+const EQUIPMENT_PROMPT = '📷 Foto do equipamento — analise com critério antes de concluir: descreva o que se vê (banco, rolos, cabos, pegadas), compare máquinas parecidas, declare sua confiança e só afirme se tiver certeza. Se houver dúvida, diga as possibilidades e o que conferir. Com certeza, explique a execução passo a passo e mostre o vídeo da minha ficha se corresponder.';
 const MEAL_PROMPT = '📷 Foto da minha refeição — analise item a item: calorias e macros de cada item, total e encaixe nas minhas metas.';
 const LEGACY_PROMPTS = [
+  '📷 Foto do equipamento — identifique a máquina, explique a execução passo a passo e mostre o vídeo da minha ficha se corresponder.',
   'Estou na academia e tirei foto deste equipamento.',
   'Analise esta foto da minha refeição item a item:'
 ];
@@ -1681,18 +1682,18 @@ wireAuth();
 enterApp();
 handleInviteFromUrl();
 
-const APP_VERSION='v24 BemVivIA';
+const APP_VERSION='v25 BemVivIA';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v24')) return;
+    if(sessionStorage.getItem('sw-reloaded-v25')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v24','1');
+    sessionStorage.setItem('sw-reloaded-v25','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=24',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=25',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{

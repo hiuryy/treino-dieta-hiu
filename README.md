@@ -121,3 +121,10 @@ Ao mudar arquivos, suba o número da versão do cache em `sw.js` (`treino-dieta-
 - Ao selecionar, o app mostra **prévia em miniaturas com contagem (ex.: 19/20)**, permite remover prints individuais ou limpar a seleção, e só envia ao tocar em “Ler N prints e montar proposta”.
 - Cada print é comprimido no aparelho (máx. 1024px, JPEG) e todos vão juntos ao backend (`images: [...]`, mantendo `imageBase64` da primeira por compatibilidade). O Worker aceita até 20 imagens, valida tamanho por imagem e total, e o prompt manda ler todos como partes da mesma ficha, sem duplicar dias/exercícios repetidos.
 - A proposta continua precisando de **aprovação** antes de aplicar. Requer republicar o Worker (`backend/worker.js`) para a leitura conjunta funcionar; sem isso, só o primeiro print é lido.
+
+## v25 — identificação de equipamento mais criteriosa
+
+- Foto de equipamento no Personal: o prompt do backend (`backend/worker.js`) agora manda descrever só o que se vê na foto (estrutura, banco/encosto, rolos/apoios, cabos/polias, pinos/alavancas/pegadas, plataforma e posição do corpo), comparar 2–3 máquinas candidatas eliminando quem contradiz detalhe visível, e declarar confiança ALTA/MÉDIA/BAIXA antes de concluir.
+- Com confiança MÉDIA/BAIXA, a IA não afirma um nome só: apresenta as duas possibilidades, o detalhe que diferencia e o que conferir/fotografar de outro ângulo; execução só condicional/curta. Vídeo `[[VIDEO:id]]` só com confiança ALTA.
+- Foto no Coach usa temperatura baixa (0,2) no Gemini para reduzir chute; Personal com foto ganha mais tokens de saída. No app, o prompt sugerido da foto pede essa análise e o card orienta fotografar a máquina inteira mostrando banco, rolos e cabos.
+- Requer republicar o Worker (`backend/worker.js`) para a análise criteriosa valer; o app v25 sozinho já manda o pedido reforçado.
