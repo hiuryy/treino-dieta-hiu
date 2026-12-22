@@ -197,6 +197,91 @@ function makeNext(dayId){
   queueNotice='🔀 Próximo treino trocado manualmente para: '+nextDay().title+'. A fila segue a partir dele.';
   saveState(); renderWorkout();
 }
+/* ---------- Feriados: Brasil + Pernambuco + Recife (offline, calculado) ----------
+   Fontes: Leis federais 662/1949, 6.802/1980, 9.093/1995 e 14.759/2023;
+   Lei Estadual PE 16.241/2017 art.49 (Data Magna, 6/3);
+   Lei Municipal do Recife 9.777/1967 (Sao Joao 24/6, N. Sra. do Carmo 16/7,
+   N. Sra. da Conceicao 8/12; Sexta-feira Santa tambem municipal, ja e nacional).
+   Carnaval, Quarta de Cinzas e Corpus Christi: ponto facultativo federal,
+   NAO feriado nacional nem municipal no Recife. Datas moveis pelo calculo
+   da Pascoa (computus), valido para qualquer ano. */
+function easterSunday(year){
+  const a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4,
+    f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,
+    i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),
+    month=Math.floor((h+l-7*m+114)/31),day=((h+l-7*m+114)%31)+1;
+  return new Date(year,month-1,day);
+}
+function addDays(d,n){ const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); x.setDate(x.getDate()+n); return x; }
+function holidaysOfYear(year){
+  const easter=easterSunday(year);
+  const list=[];
+  const add=(date,name,scope)=>list.push({date:isoOf(date),name:name,scope:scope});
+  const fixed=(m,d,name,scope)=>add(new Date(year,m-1,d),name,scope);
+  fixed(1,1,'Confraternização Universal','Nacional');
+  add(addDays(easter,-48),'Carnaval (segunda-feira)','Ponto facultativo');
+  add(addDays(easter,-47),'Carnaval (terça-feira)','Ponto facultativo');
+  add(addDays(easter,-46),'Quarta-feira de Cinzas (até 14h)','Ponto facultativo');
+  fixed(3,6,'Data Magna de Pernambuco','PE');
+  add(addDays(easter,-2),'Sexta-feira Santa (Paixão de Cristo)','Nacional');
+  fixed(4,21,'Tiradentes','Nacional');
+  fixed(5,1,'Dia do Trabalho','Nacional');
+  add(addDays(easter,60),'Corpus Christi','Ponto facultativo');
+  fixed(6,24,'São João','Recife');
+  fixed(7,16,'Nossa Senhora do Carmo (padroeira do Recife)','Recife');
+  fixed(9,7,'Independência do Brasil','Nacional');
+  fixed(10,12,'Nossa Senhora Aparecida','Nacional');
+  fixed(11,2,'Finados','Nacional');
+  fixed(11,15,'Proclamação da República','Nacional');
+  fixed(11,20,'Dia Nacional de Zumbi e da Consciência Negra','Nacional');
+  fixed(12,8,'Nossa Senhora da Conceição','Recife');
+  fixed(12,25,'Natal','Nacional');
+  return list.sort((x,y)=>x.date.localeCompare(y.date));
+}
+const holidayCache={};
+function holidaysOn(iso){
+  const year=Number(iso.slice(0,4));
+  if(!holidayCache[year]) holidayCache[year]=holidaysOfYear(year);
+  return holidayCache[year].filter(h=>h.date===iso);
+}
+function holidayBadge(h){
+  const cls=h.scope==='Ponto facultativo'?'hol-fac':h.scope==='Recife'?'hol-rec':h.scope==='PE'?'hol-pe':'hol-nac';
+  return '<div class="hol '+cls+'">🎉 '+h.name+' <span>· '+h.scope+'</span></div>';
+}
+let calCursor=null; // {year, month0}
+function calendarHtml(){
+  const now=new Date();
+  if(!calCursor) calCursor={year:now.getFullYear(),month:now.getMonth()};
+  const {year,month}=calCursor;
+  const monthName=new Date(year,month,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+  const firstDow=(new Date(year,month,1).getDay()+6)%7;
+  const daysInMonth=new Date(year,month+1,0).getDate();
+  const heads=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(d=>'<div class="cal-head">'+d+'</div>').join('');
+  let cells='';
+  for(let i=0;i<firstDow;i++) cells+='<div class="cal-day empty-cell"></div>';
+  for(let d=1;d<=daysInMonth;d++){
+    const iso=isoOf(new Date(year,month,d));
+    const hols=holidaysOn(iso);
+    const done=state.queue.history.filter(h=>h.date===iso);
+    const post=state.queue.postponements.filter(p=>p.date===iso);
+    cells+='<div class="cal-day'+(iso===todayISO()?' today':'')+(hols.length?' holiday':'')+'"><strong>'+d+'</strong>'+
+      hols.map(holidayBadge).join('')+
+      done.map(h=>'<div class="done">✅ '+h.title+'</div>').join('')+
+      post.map(p=>'<div class="post">⏭️ '+p.title+'</div>').join('')+'</div>';
+  }
+  const monthHols=holidaysOfYear(year).filter(h=>Number(h.date.slice(5,7))===month+1);
+  const listHtml=monthHols.length?monthHols.map(h=>'<div class="hol-line"><strong>'+h.date.slice(8,10)+'/'+h.date.slice(5,7)+'</strong> '+h.name+' <span class="muted">· '+h.scope+'</span></div>').join(''):'<p class="muted">Nenhum feriado neste mês.</p>';
+  return '<div class="card"><h2>📅 Calendário e feriados</h2>'+
+    '<p class="muted">Feriados <strong>nacionais</strong>, de <strong>Pernambuco (PE)</strong> e do <strong>Recife</strong>, embutidos no app e calculados para qualquer ano — funciona offline. Carnaval, Cinzas e Corpus Christi aparecem como <strong>ponto facultativo</strong> (não são feriado nacional nem do Recife; a folga depende da empresa/órgão). <strong>Feriado não bloqueia treino:</strong> a fila continua valendo, você decide se treina.</p>'+
+    '<div class="cal-nav"><button type="button" class="btn-ghost" data-cal-prev>‹ Mês anterior</button><strong class="cal-title">'+monthName+'</strong><button type="button" class="btn-ghost" data-cal-next>Próximo mês ›</button></div>'+
+    '<div class="cal-grid">'+heads+cells+'</div>'+
+    '<h3 style="margin:16px 0 6px">Feriados do mês</h3>'+listHtml+'</div>';
+}
+function wireCalendar(){
+  const prev=document.querySelector('[data-cal-prev]'), next=document.querySelector('[data-cal-next]');
+  if(prev) prev.addEventListener('click',()=>{ calCursor.month--; if(calCursor.month<0){calCursor.month=11;calCursor.year--;} renderWorkout(); });
+  if(next) next.addEventListener('click',()=>{ calCursor.month++; if(calCursor.month>11){calCursor.month=0;calCursor.year++;} renderWorkout(); });
+}
 function weekHtml(){
   const now=new Date(); const monday=new Date(now.getFullYear(),now.getMonth(),now.getDate());
   const dow=(now.getDay()+6)%7; monday.setDate(monday.getDate()-dow);
@@ -206,11 +291,12 @@ function weekHtml(){
     const iso=isoOf(d);
     const done=state.queue.history.filter(h=>h.date===iso);
     const post=state.queue.postponements.filter(p=>p.date===iso);
-    let inner='';
+    const hols=holidaysOn(iso);
+    let inner=hols.map(holidayBadge).join('');
     if(done.length) inner+=done.map(h=>'<div class="done">✅ '+h.title+'</div>').join('');
     if(post.length) inner+=post.map(p=>'<div class="post">⏭️ adiado: '+p.title+'</div>').join('');
     if(!inner) inner='<div class="empty">—</div>';
-    return '<div class="week-day'+(iso===todayISO()?' today':'')+'"><strong>'+name+' '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+(iso===todayISO()?' · hoje':'')+'</strong>'+inner+'</div>';
+    return '<div class="week-day'+(iso===todayISO()?' today':'')+(hols.length?' holiday':'')+'"><strong>'+name+' '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+(iso===todayISO()?' · hoje':'')+'</strong>'+inner+'</div>';
   }).join('');
   const order=queueOrder().map((d,i)=>'<span class="'+(i===0?'next':'')+'">'+(i===0?'▶ próximo: ':'depois: ')+d.title+'</span>').join('');
   return '<div class="card"><h2>Sua semana (seg a dom)</h2>'+
@@ -262,7 +348,7 @@ function renderWorkout(){
     '<label class="meal"><input type="checkbox" data-cardio-done '+(ds.cardioDone?'checked':'')+'><span><h3>Cardio feito</h3><p>Marque ao terminar e registre os minutos.</p></span></label>'+
     '<div class="set-row"><strong>Min</strong><label>Minutos feitos<input type="number" min="0" max="120" inputmode="numeric" data-cardio-min value="'+(ds.cardioMin||'')+'" placeholder="15–20"></label><span></span><span></span></div>'+
     '</div></details>';
-  $('#workout').innerHTML=queueActionsHtml()+weekHtml()+warmupHtml+day.exercises.map((ex,idx)=>{
+  $('#workout').innerHTML=queueActionsHtml()+weekHtml()+calendarHtml()+warmupHtml+day.exercises.map((ex,idx)=>{
     const prev=previousLoad(ex.id);
     const rows=Array.from({length:ex.sets},(_,i)=>{
       const key=date+'|'+ex.id+'|'+i; const v=state.sets[key]||{};
@@ -294,6 +380,7 @@ function renderWorkout(){
   });
   document.querySelectorAll('[data-start-rest]').forEach(b=>b.addEventListener('click',()=>startTimer(Number(b.dataset.startRest))));
   wireQueue();
+  wireCalendar();
   wireVideos();
 }
 
@@ -386,14 +473,14 @@ if(window.matchMedia('(display-mode: standalone)').matches){ $('#installStatus')
 function renderAll(){ renderWorkout(); renderDiet(); renderWeights(); }
 renderAll();
 
-const APP_VERSION='v5 \u00b7 fila de treinos';
+const APP_VERSION='v6 \u00b7 fila de treinos';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v5')) return;
+    if(sessionStorage.getItem('sw-reloaded-v6')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v5','1');
+    sessionStorage.setItem('sw-reloaded-v6','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
