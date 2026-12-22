@@ -1,7 +1,86 @@
 'use strict';
 /* Treino e Dieta do Hiu - PWA standalone, dados locais (localStorage). */
-const GOALS = { kcal: 2550, protein: 185, waterMl: 3300, steps: 9000 };
-const STORE_KEY = 'treino-dieta-hiu-v1';
+
+/* ---------- Contas locais, login e gestão (v15) ----------
+   Honestidade de arquitetura: as contas vivem NESTE aparelho/navegador
+   (localStorage), sem servidor de contas. A senha nunca é guardada em texto
+   puro: só salt + hash PBKDF2-SHA256. Para um amigo testar no celular DELE,
+   o admin gera um "código de convite" (contém login, nome, salt e hash da
+   senha inicial — nunca a senha) e manda por WhatsApp; o amigo cola o código
+   na tela de login, entra com a senha inicial e troca a senha. Os dados de
+   cada usuário ficam isolados numa chave própria do localStorage e NÃO
+   sincronizam entre aparelhos: sincronização de verdade exige backend com
+   banco de dados (fase monetização). */
+const AUTH_KEY = 'treino-hiu-auth-v1';
+const LEGACY_STORE_KEY = 'treino-dieta-hiu-v1';
+const userStoreKey = id => 'treino-dieta-hiu-user-' + id;
+const GOAL_LABELS = { perder:'Perder gordura', ganhar:'Ganhar massa muscular', recomposicao:'Recomposição (perder gordura e ganhar massa)', manter:'Manter peso e condicionamento' };
+const LEVEL_LABELS = { iniciante:'Iniciante', intermediario:'Intermediário', avancado:'Avançado' };
+
+function loadAuth(){
+  try{ const a = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null');
+    if(a && Array.isArray(a.users)) return a; }catch(e){}
+  return { users:[], sessionUserId:null };
+}
+let auth = loadAuth();
+function saveAuth(){ try{ localStorage.setItem(AUTH_KEY, JSON.stringify(auth)); }catch(e){} }
+function currentUser(){ return auth.users.find(u => u.id === auth.sessionUserId && u.active !== false) || null; }
+function normalizeUsername(s){ return String(s||'').trim().toLowerCase().replace(/[^a-z0-9._-]/g,''); }
+function newId(){ return 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+function bytesToB64(bytes){ let s=''; bytes.forEach(b=>{ s+=String.fromCharCode(b); }); return btoa(s); }
+function b64ToBytes(b64){ const s=atob(b64); const out=new Uint8Array(s.length); for(let i=0;i<s.length;i++) out[i]=s.charCodeAt(i); return out; }
+async function hashPassword(password, saltB64){
+  const salt = saltB64 ? b64ToBytes(saltB64) : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name:'PBKDF2', hash:'SHA-256', salt, iterations:120000 }, key, 256);
+  return { salt: bytesToB64(salt), hash: bytesToB64(new Uint8Array(bits)) };
+}
+async function verifyPassword(user, password){
+  if(!user || !user.salt || !user.hash) return false;
+  const { hash } = await hashPassword(password, user.salt);
+  return hash === user.hash;
+}
+function computeGoals(p){
+  const bmr = 10*p.weightKg + 6.25*p.heightCm - 5*p.age + (p.sex === 'f' ? -161 : 5);
+  const factor = p.frequency <= 2 ? 1.375 : p.frequency === 3 ? 1.46 : p.frequency === 4 ? 1.55 : 1.64;
+  let kcal = bmr * factor;
+  if(p.goal === 'perder') kcal -= Math.min(500, kcal * 0.20);
+  else if(p.goal === 'ganhar') kcal += Math.min(300, kcal * 0.10);
+  else if(p.goal === 'recomposicao') kcal -= Math.min(250, kcal * 0.10);
+  kcal = Math.max(1200, Math.round(kcal / 10) * 10);
+  const proteinPerKg = p.goal === 'manter' ? 1.6 : p.goal === 'ganhar' ? 1.8 : 2.0;
+  return {
+    kcal,
+    protein: Math.round(p.weightKg * proteinPerKg),
+    waterMl: Math.round(p.weightKg * 35 / 100) * 100,
+    steps: p.goal === 'perder' || p.goal === 'recomposicao' ? 9000 : 8000
+  };
+}
+function hiuryProfile(){
+  return { age:29, heightCm:182, weightKg:93, sex:'m', goal:'recomposicao', level:'intermediario', frequency:4, injury:'Sem lesão; só academia (Gaviões).' };
+}
+function userGoals(){
+  const u = currentUser();
+  if(u && u.goals) return u.goals;
+  if(u && u.profile) return computeGoals(u.profile);
+  return { kcal:2550, protein:185, waterMl:3300, steps:9000 };
+}
+function firstName(){ const u = currentUser(); return u ? String(u.displayName || u.username).split(' ')[0] : 'Hiu'; }
+function isHiury(){ const u = currentUser(); return !!u && u.role === 'admin'; }
+function inviteCodeFor(user){
+  const payload = { v:1, username:user.username, displayName:user.displayName, salt:user.salt, hash:user.hash };
+  return 'TREINO1.' + btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function parseInvite(code){
+  const clean = String(code||'').trim();
+  if(!clean.startsWith('TREINO1.')) throw new Error('Código inválido.');
+  const b64 = clean.slice(8).replace(/-/g,'+').replace(/_/g,'/');
+  const payload = JSON.parse(decodeURIComponent(escape(atob(b64))));
+  if(!payload.username || !payload.salt || !payload.hash) throw new Error('Código incompleto.');
+  return payload;
+}
+
+let GOALS = { kcal: 2550, protein: 185, waterMl: 3300, steps: 9000 };
 
 const DAYS = [
   { id:'seg', label:'1º da fila', title:'Upper A · Força', focus:'Peito, costas, ombros e braços com cargas mais altas', exercises:[
@@ -63,13 +142,25 @@ const WARMUPS = {
 };
 const CARDIO = { id:'esteira-inclinada', name:'Cardio final · Esteira 15–20 min (regra: todo treino)' };
 
-const MEALS = [
+const MEALS_BASE = [
   { id:'cafe', name:'Café da manhã', desc:'Ex.: 3 ovos mexidos + 2 fatias de pão integral ou tapioca + fruta + café.', kcal:600, protein:38 },
   { id:'almoco', name:'Almoço na empresa', desc:'Frango (porção generosa) + feijão macassar + arroz moderado + salada/legumes se tiver. Evite repetir só o arroz.', kcal:800, protein:62 },
   { id:'lanche', name:'Lanche da tarde / pós-treino', desc:'Ex.: iogurte grego ou whey + banana/aveia, ou sanduíche de frango/atum.', kcal:500, protein:42 },
   { id:'jantar', name:'Jantar', desc:'Ex.: frango, peixe ou ovos + arroz/batata em porção moderada + legumes.', kcal:650, protein:43 },
   { id:'ceia', name:'Ceia (opcional)', desc:'Ex.: leite, iogurte ou queijo cottage. Use como troca de parte do lanche/jantar, ou só se ainda faltar proteína no dia.', kcal:150, protein:12 }
 ];
+
+function userMeals(){
+  const g=userGoals();
+  const baseKcal=MEALS_BASE.reduce((a,m)=>a+m.kcal,0), baseProtein=MEALS_BASE.reduce((a,m)=>a+m.protein,0);
+  return MEALS_BASE.map(m=>{
+    let desc=m.desc, name=m.name;
+    if(!isHiury() && m.id==='almoco'){ name='Almoço'; desc='Proteína generosa (frango, carne, peixe ou ovos) + feijão + arroz moderado + salada/legumes se tiver.'; }
+    return Object.assign({},m,{name:name,desc:desc,
+      kcal:Math.round(m.kcal/baseKcal*g.kcal/10)*10,
+      protein:Math.max(5,Math.round(m.protein/baseProtein*g.protein))});
+  });
+}
 
 /* ---------- Estado local ---------- */
 function todayISO(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
@@ -80,12 +171,19 @@ function ensureQueue(st){
   if(!Array.isArray(st.queue.postponements)) st.queue.postponements=[];
   return st;
 }
+function defaultState(){
+  const u=currentUser();
+  const kg=u && u.profile ? u.profile.weightKg : null;
+  return ensureQueue({sets:{},days:{},weights:kg?[{date:todayISO(),kg:kg,waist:null}]:[]});
+}
 function loadState(){
-  try{ const raw=localStorage.getItem(STORE_KEY); if(raw) return ensureQueue(Object.assign({sets:{},days:{},weights:[{date:todayISO(),kg:93,waist:null}]},JSON.parse(raw))); }catch(e){}
-  return ensureQueue({sets:{},days:{},weights:[{date:todayISO(),kg:93,waist:null}]});
+  const u=currentUser();
+  if(!u) return ensureQueue({sets:{},days:{},weights:[]});
+  try{ const raw=localStorage.getItem(userStoreKey(u.id)); if(raw) return ensureQueue(Object.assign({sets:{},days:{},weights:[]},JSON.parse(raw))); }catch(e){}
+  return defaultState();
 }
 let state=loadState();
-function saveState(){ try{ localStorage.setItem(STORE_KEY,JSON.stringify(state)); }catch(e){} }
+function saveState(){ const u=currentUser(); if(!u) return; try{ localStorage.setItem(userStoreKey(u.id),JSON.stringify(state)); }catch(e){} }
 function dayState(date){ if(!state.days[date]) state.days[date]={meals:{},waterMl:0,steps:0}; const d=state.days[date]; if(!d.meals)d.meals={}; if(!d.warmup)d.warmup={}; if(d.cardioDone===undefined)d.cardioDone=false; if(d.cardioMin===undefined)d.cardioMin=''; return d; }
 
 /* ---------- Demonstracoes animadas proprias (SVG) ---------- */
@@ -159,6 +257,12 @@ let selectedDay=DAYS[state.queue.nextIndex].id;
 let queueNotice='';
 const $=s=>document.querySelector(s);
 
+function exSets(ex){
+  const u=currentUser(); const level=u && u.profile ? u.profile.level : 'intermediario';
+  if(level==='iniciante') return Math.max(2, ex.sets-1);
+  if(level==='avancado') return ex.sets+1;
+  return ex.sets;
+}
 function previousLoad(exId){
   const keys=Object.keys(state.sets).filter(k=>k.includes('|'+exId+'|')).sort().reverse();
   for(const k of keys){ const v=state.sets[k]; if(v && v.load) return v.load; }
@@ -357,14 +461,14 @@ function renderWorkout(){
     '</div></details>';
   $('#workout').innerHTML=queueActionsHtml()+weekHtml()+calendarHtml()+warmupHtml+day.exercises.map((ex,idx)=>{
     const prev=previousLoad(ex.id);
-    const rows=Array.from({length:ex.sets},(_,i)=>{
+    const rows=Array.from({length:exSets(ex)},(_,i)=>{
       const key=date+'|'+ex.id+'|'+i; const v=state.sets[key]||{};
       return '<div class="set-row"><strong>Série '+(i+1)+'</strong>'+
         '<label>Carga (kg)<input type="number" step="0.5" min="0" inputmode="decimal" data-set="'+key+'" data-field="load" value="'+(v.load||'')+'" placeholder="'+(prev||'0')+'"></label>'+
         '<label>Reps<input type="text" inputmode="numeric" data-set="'+key+'" data-field="reps" value="'+(v.reps||'')+'" placeholder="'+ex.reps+'"></label>'+
         '<input type="checkbox" aria-label="Série feita" data-set="'+key+'" data-field="done" '+(v.done?'checked':'')+'></div>';
     }).join('');
-    return '<details class="exercise"><summary><div><h3>'+(idx+1)+'. '+ex.name+'</h3><div class="meta">'+ex.sets+' séries × '+ex.reps+(ex.rest?' · descanso '+ex.rest+'s':'')+'</div></div><span class="badge">Ver execução</span></summary>'+
+    return '<details class="exercise"><summary><div><h3>'+(idx+1)+'. '+ex.name+'</h3><div class="meta">'+exSets(ex)+' séries × '+ex.reps+(ex.rest?' · descanso '+ex.rest+'s':'')+'</div></div><span class="badge">Ver execução</span></summary>'+
       '<div class="exercise-body">'+exerciseVideo(ex)+
       '<ol class="steps">'+ex.steps.map(s=>'<li>'+s+'</li>').join('')+'</ol>'+
       '<p class="cue"><strong>Dica:</strong> '+ex.cue+'</p><p class="muted"><strong>Se estiver ocupado:</strong> '+ex.alt+'</p>'+
@@ -407,8 +511,10 @@ $('#timerStop').addEventListener('click',()=>{stopTimer();$('#timerValue').textC
 
 /* ---------- Dieta ---------- */
 function renderDiet(){
+  GOALS=userGoals();
+  const meals=userMeals();
   const ds=dayState(todayISO());
-  const eaten=MEALS.filter(m=>ds.meals[m.id]);
+  const eaten=meals.filter(m=>ds.meals[m.id]);
   const kcal=eaten.reduce((a,m)=>a+m.kcal,0), protein=eaten.reduce((a,m)=>a+m.protein,0);
   const bars=[
     ['Calorias',kcal,GOALS.kcal,' kcal'],['Proteína',protein,GOALS.protein,' g'],
@@ -419,8 +525,21 @@ function renderDiet(){
     return '<div class="goal"><div class="goal-head"><span>'+label+'</span><strong>'+val.toLocaleString('pt-BR')+' / '+goal.toLocaleString('pt-BR')+unit+'</strong></div><div class="bar"><i style="width:'+pct+'%"></i></div></div>';
   }).join('');
   $('#stepsInput').value=ds.steps||'';
-  $('#meals').innerHTML=MEALS.map(m=>'<label class="meal"><input type="checkbox" data-meal="'+m.id+'" '+(ds.meals[m.id]?'checked':'')+'><span><h3>'+m.name+'</h3><p>'+m.desc+'</p></span><span class="vals">'+m.kcal+' kcal<small>'+m.protein+' g proteína</small></span></label>').join('');
+  renderDietTexts();
+  $('#meals').innerHTML=meals.map(m=>'<label class="meal"><input type="checkbox" data-meal="'+m.id+'" '+(ds.meals[m.id]?'checked':'')+'><span><h3>'+m.name+'</h3><p>'+m.desc+'</p></span><span class="vals">'+m.kcal+' kcal<small>'+m.protein+' g proteína</small></span></label>').join('');
   document.querySelectorAll('[data-meal]').forEach(c=>c.addEventListener('change',()=>{ dayState(todayISO()).meals[c.dataset.meal]=c.checked; saveState(); renderDiet(); }));
+}
+function renderDietTexts(){
+  const g=userGoals();
+  const intro=$('#mealIntro'); if(intro) intro.textContent=isHiury()
+    ? 'Monte o dia em volta do almoço da empresa: frango + feijão macassar + arroz. Marque ao comer; os valores são estimativas para bater a meta, não prescrição médica.'
+    : 'Checklist gerado para a sua meta de '+g.kcal.toLocaleString('pt-BR')+' kcal e '+g.protein+' g de proteína. Marque ao comer; os valores são estimativas, não prescrição médica.';
+  const rules=$('#dietRules'); if(rules) rules.innerHTML=
+    '<li>Proteína em toda refeição; priorize frango, ovos, atum, iogurte grego, whey se couber no orçamento.</li>'+
+    (isHiury()?'<li>No almoço da empresa: encha metade do prato com frango/feijão macassar, arroz em porção moderada e salada/legumes quando tiver.</li>':'<li>No almoço: metade do prato de proteína e legumes/salada, arroz ou batata em porção moderada.</li>')+
+    '<li>Água ao longo do dia até '+(g.waterMl/1000).toLocaleString('pt-BR')+' L; deixe uma garrafa visível.</li>'+
+    '<li>'+g.steps.toLocaleString('pt-BR')+' passos/dia: caminhe depois do almoço e no fim do dia, sem depender só da esteira.</li>'+
+    '<li>Durma 7–9 h. Sem sono, fome sobe e a carga não progride.</li>';
 }
 $('#waterBtn').addEventListener('click',()=>{ const ds=dayState(todayISO()); ds.waterMl=Math.min(GOALS.waterMl,ds.waterMl+250); saveState(); renderDiet(); });
 $('#stepsInput').addEventListener('change',e=>{ dayState(todayISO()).steps=Number(e.target.value)||0; saveState(); renderDiet(); });
@@ -429,7 +548,7 @@ $('#stepsInput').addEventListener('change',e=>{ dayState(todayISO()).steps=Numbe
 function renderWeights(){
   const list=[...state.weights].sort((a,b)=>a.date.localeCompare(b.date));
   $('#weightDate').value=todayISO();
-  if(list.length<2){ $('#weightChart').textContent='Registre o peso em dias diferentes para ver a curva aqui. Peso inicial: 93 kg.'; }
+  if(list.length<2){ $('#weightChart').textContent='Registre o peso em dias diferentes para ver a curva aqui.'+(list.length?' Peso inicial: '+String(list[0].kg).replace('.',',')+' kg.':''); }
   else{
     const vals=list.map(w=>w.kg), min=Math.min(...vals)-1, max=Math.max(...vals)+1;
     const pts=list.map((w,i)=>{ const x=20+i*(360/Math.max(1,list.length-1)); const y=120-((w.kg-min)/(max-min))*95; return x.toFixed(1)+','+y.toFixed(1); }).join(' ');
@@ -448,14 +567,14 @@ $('#weightForm').addEventListener('submit',e=>{
 });
 $('#exportBtn').addEventListener('click',()=>{
   const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
-  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='treino-dieta-hiu-backup.json'; a.click(); URL.revokeObjectURL(a.href);
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='treino-backup-'+(currentUser()?currentUser().username:'usuario')+'.json'; a.click(); URL.revokeObjectURL(a.href);
 });
 $('#importInput').addEventListener('change',async e=>{
   const file=e.target.files[0]; if(!file) return;
   try{ const data=JSON.parse(await file.text()); state=ensureQueue(Object.assign({sets:{},days:{},weights:[]},data)); selectedDay=DAYS[state.queue.nextIndex].id; saveState(); renderAll(); alert('Backup importado.'); }
   catch(err){ alert('Arquivo inválido.'); }
 });
-$('#resetBtn').addEventListener('click',()=>{ if(confirm('Apagar todos os registros deste aparelho?')){ localStorage.removeItem(STORE_KEY); state=loadState(); renderAll(); } });
+$('#resetBtn').addEventListener('click',()=>{ if(confirm('Apagar todos os registros deste aparelho?')){ const u=currentUser(); if(u) localStorage.removeItem(userStoreKey(u.id)); state=loadState(); renderAll(); } });
 
 /* ---------- Navegacao e instalacao PWA ---------- */
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{
@@ -484,14 +603,20 @@ if(window.matchMedia('(display-mode: standalone)').matches){ $('#installStatus')
    servidor — chave NUNCA vai neste arquivo, porque o site e publico.
    Depois do deploy do backend, cole a URL do Worker abaixo. */
 const COACH_API_URL = 'https://treino-hiu-coach.liphhh.workers.dev/';
-const COACH_QUICK = {
-  nutri: ['Analisar foto do meu prato 📷','O que comer antes do treino?','Como bater 185 g de proteína?','Posso trocar o arroz do almoço?'],
-  personal: ['📷 Foto do equipamento','Aparelho ocupado, troco por qual?','Quando aumento a carga?','Senti o ombro no supino, e agora?','Vale treinar hoje cansado?']
-};
-const COACH_GREETING = {
-  nutri: 'Oi, Hiu! Sou sua Nutricionista IA. Pergunte sobre refeições ou mande a foto do prato que eu estimo calorias e macros e encaixo nas suas metas (2.550 kcal · 185 g de proteína).',
-  personal: 'Bora, Hiu! Sou seu Personal IA. Pergunte sobre técnica, carga e troca de exercício — ou toque em “📷 Foto do equipamento”, mande a foto da máquina e eu explico como executar, com vídeo da sua ficha quando o exercício corresponder.'
-};
+function coachQuick(){
+  const g=userGoals();
+  return {
+    nutri: ['Analisar foto do meu prato 📷','O que comer antes do treino?','Como bater '+g.protein+' g de proteína?','Posso trocar o arroz do almoço?'],
+    personal: ['📷 Foto do equipamento','Aparelho ocupado, troco por qual?','Quando aumento a carga?','Senti o ombro no supino, e agora?','Vale treinar hoje cansado?']
+  };
+}
+function coachGreeting(){
+  const g=userGoals(), nome=firstName();
+  return {
+    nutri: 'Oi, '+nome+'! Sou sua Nutricionista IA. Pergunte sobre refeições ou mande a foto do prato que eu estimo calorias e macros item a item e encaixo nas suas metas ('+g.kcal.toLocaleString('pt-BR')+' kcal · '+g.protein+' g de proteína).',
+    personal: 'Bora, '+nome+'! Sou seu Personal IA. Pergunte sobre técnica, carga e troca de exercício — ou toque em “📷 Foto do equipamento”, mande a foto da máquina e eu explico como executar, com vídeo da sua ficha quando o exercício corresponder.'
+  };
+}
 let pendingPhoto = null; // {base64, mimeType, previewUrl, thumb}
 const EQUIPMENT_PROMPT = 'Estou na academia e tirei foto deste equipamento. Identifique a máquina e o exercício provável (diga sua incerteza), os músculos trabalhados, como ajustar o aparelho para mim, a posição inicial, a execução passo a passo, a respiração, uma carga inicial sugerida para testar, os erros comuns e os cuidados de segurança. Se corresponder a um exercício da minha ficha, diga qual é.';
 const MEAL_PROMPT = 'Analise esta foto da minha refeição item a item: liste cada alimento que aparece no prato (e ao lado dele), com porção estimada em gramas ou unidade caseira, calorias e proteína/carboidrato/gordura de cada item. Depois some o total em faixa, diga a incerteza e como encaixa nas minhas metas do dia.';
@@ -534,7 +659,7 @@ function renderChat(){
   const msgs = coach.messages.filter(m => m.mode === coach.mode);
   if(!msgs.length){
     const g = document.createElement('div');
-    g.className = 'chat-msg assistant'; g.textContent = COACH_GREETING[coach.mode];
+    g.className = 'chat-msg assistant'; g.textContent = coachGreeting()[coach.mode];
     box.appendChild(g);
   }
   msgs.forEach(m => {
@@ -581,7 +706,7 @@ function renderChat(){
   const quick = chatEl('chatQuick');
   if(quick){
     quick.innerHTML = '';
-    COACH_QUICK[coach.mode].forEach(q => {
+    coachQuick()[coach.mode].forEach(q => {
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = q;
       b.addEventListener('click', () => {
@@ -651,6 +776,13 @@ async function attachPhoto(file, promptText){
     pushChat('assistant', 'Não consegui ler essa foto. Tente outra imagem, por favor.');
   }
 }
+function coachProfilePayload(){
+  const u=currentUser(); if(!u || !u.profile) return undefined;
+  const p=u.profile, g=userGoals();
+  return { name:u.displayName, age:p.age, heightCm:p.heightCm, weightKg:p.weightKg, sex:p.sex,
+    goal:GOAL_LABELS[p.goal]||p.goal, level:LEVEL_LABELS[p.level]||p.level, frequency:p.frequency,
+    injury:p.injury||'', goals:g, isAdmin:u.role==='admin' };
+}
 async function sendChat(){
   if(chatBusy) return;
   const input = chatEl('chatInput');
@@ -669,7 +801,7 @@ async function sendChat(){
     if(!COACH_API_URL){
       await new Promise(r => setTimeout(r, 700));
       if(typing) typing.remove();
-      pushChat('assistant', 'Sua pergunta ficou salva aqui no chat, Hiu. Falta só conectar o servidor da IA (um passo: publicar o backend e colar a URL dele no app) para eu responder direto aqui dentro, sem WhatsApp. Assim que conectar, é só reenviar.');
+      pushChat('assistant', 'Sua pergunta ficou salva aqui no chat, '+firstName()+'. Falta só conectar o servidor da IA (um passo: publicar o backend e colar a URL dele no app) para eu responder direto aqui dentro, sem WhatsApp. Assim que conectar, é só reenviar.');
       return;
     }
     const history = coach.messages
@@ -681,6 +813,7 @@ async function sendChat(){
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mode: coach.mode,
+        profile: coachProfilePayload(),
         messages: history,
         imageBase64: photo ? photo.base64 : undefined,
         imageMimeType: photo ? photo.mimeType : undefined
@@ -759,23 +892,245 @@ function wireCoach(){
   renderChat();
 }
 wireCoach();
+wireAuth();
+enterApp();
 
 
-function renderAll(){ renderWorkout(); renderDiet(); renderWeights(); }
-renderAll();
 
-const APP_VERSION='v14 foto do equipamento + vídeo no chat';
+/* ---------- Login, onboarding e gestão de usuários (v15) ---------- */
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function authMsg(text, ok){
+  const el=$('#authMsg'); if(!el) return;
+  el.textContent=text||''; el.className='auth-msg'+(ok?' ok':'');
+}
+function showAuth(view){
+  const overlay=$('#authOverlay'); if(!overlay) return;
+  overlay.hidden=false; document.body.classList.add('locked');
+  ['setup','login','change','onboarding'].forEach(v=>{
+    const el=$('#auth-'+v); if(el) el.hidden = v!==view;
+  });
+  authMsg('');
+}
+function hideAuth(){
+  const overlay=$('#authOverlay'); if(overlay) overlay.hidden=true;
+  document.body.classList.remove('locked');
+}
+function enterApp(){
+  const u=currentUser();
+  if(!u){ showAuth(auth.users.length?'login':'setup'); return; }
+  if(u.mustChangePassword){ showAuth('change'); return; }
+  if(!u.profile){ showAuth('onboarding'); prefillOnboarding(); return; }
+  GOALS=userGoals();
+  state=loadState();
+  selectedDay=DAYS[state.queue.nextIndex].id;
+  hideAuth();
+  const sub=$('#brandSub'); if(sub) sub.textContent=firstName()+' · Upper/Lower';
+  renderAll();
+}
+function logout(){
+  auth.sessionUserId=null; saveAuth();
+  state=ensureQueue({sets:{},days:{},weights:[]});
+  showAuth('login');
+}
+async function createUser({displayName, username, password, role, profile, goals, mustChangePassword}){
+  username=normalizeUsername(username);
+  if(!displayName || !username) throw new Error('Informe nome e login.');
+  if(auth.users.some(u=>u.username===username)) throw new Error('Já existe um usuário com esse login neste aparelho.');
+  if(!password || password.length<6) throw new Error('A senha precisa ter pelo menos 6 caracteres.');
+  const {salt,hash}=await hashPassword(password);
+  const user={ id:newId(), displayName:String(displayName).trim(), username, role:role||'user',
+    active:true, salt, hash, profile:profile||null, goals:goals||null,
+    mustChangePassword:!!mustChangePassword, createdAt:new Date().toISOString() };
+  auth.users.push(user); saveAuth();
+  return user;
+}
+function prefillOnboarding(){
+  const u=currentUser(); if(!u) return;
+  const p=u.profile||{};
+  const set=(id,v)=>{ const el=$(id); if(el && v!==undefined && v!==null) el.value=v; };
+  set('#obName',u.displayName); set('#obAge',p.age); set('#obHeight',p.heightCm);
+  set('#obWeight',p.weightKg); set('#obSex',p.sex||'m'); set('#obGoal',p.goal||'recomposicao');
+  set('#obLevel',p.level||'iniciante'); set('#obFreq',p.frequency||4); set('#obInjury',p.injury||'');
+}
+function renderProfile(){
+  const u=currentUser(); const box=$('#profileDynamic'); if(!box) return;
+  if(!u){ box.innerHTML=''; const a=$('#adminCard'); if(a) a.hidden=true; return; }
+  const p=u.profile, g=userGoals();
+  box.innerHTML='<h2>Perfil e metas</h2><ul class="rules">'+
+    '<li><strong>'+esc(u.displayName)+'</strong> (@'+esc(u.username)+')'+(u.role==='admin'?' · administrador':' · usuário de teste')+'</li>'+
+    (p?'<li>'+p.age+' anos, '+(p.heightCm/100).toLocaleString('pt-BR',{minimumFractionDigits:2})+' m, '+String(p.weightKg).replace('.',',')+' kg · '+esc(GOAL_LABELS[p.goal]||p.goal)+' · '+esc(LEVEL_LABELS[p.level]||p.level)+' · '+p.frequency+'x/semana.</li>'+
+       (p.injury?'<li>Observação: '+esc(p.injury)+'</li>':''):'<li>Perfil ainda não preenchido.</li>')+
+    '<li>Metas: ~'+g.kcal.toLocaleString('pt-BR')+' kcal/dia, '+g.protein+' g de proteína, '+(g.waterMl/1000).toLocaleString('pt-BR')+' L de água, '+g.steps.toLocaleString('pt-BR')+' passos.</li>'+
+    '<li>Ficha Upper/Lower em fila (Upper A → Lower A → Upper B → Lower B), aquecimento no início e esteira 15–20 min no fim'+(p&&p.level==='iniciante'?' · séries reduzidas por ser iniciante':'')+(p&&p.level==='avancado'?' · séries extras por ser avançado':'')+'.</li>'+
+    '<li>Se em 2–3 semanas a média de peso/cintura não andar na direção do objetivo, ajuste ~150 kcal e reavalie.</li></ul>'+
+    '<div class="quick"><button type="button" id="editProfileBtn">Editar perfil e metas</button>'+
+    '<button type="button" id="changePassBtn">Trocar senha</button>'+
+    '<button type="button" id="logoutBtn" class="danger">Sair</button></div>'+
+    '<p class="muted" style="font-size:.85rem">Conta e dados ficam neste aparelho/navegador. Outro celular = outra cópia (sem sincronização nesta fase de teste).</p>';
+  const ep=$('#editProfileBtn'); if(ep) ep.addEventListener('click',()=>{ showAuth('onboarding'); prefillOnboarding(); });
+  const cp=$('#changePassBtn'); if(cp) cp.addEventListener('click',()=>showAuth('change'));
+  const lo=$('#logoutBtn'); if(lo) lo.addEventListener('click',()=>{ if(confirm('Sair da conta neste aparelho?')) logout(); });
+  renderAdmin();
+}
+function renderAdmin(){
+  const card=$('#adminCard'); if(!card) return;
+  const me=currentUser();
+  if(!me || me.role!=='admin'){ card.hidden=true; return; }
+  card.hidden=false;
+  const list=$('#adminUserList'); if(!list) return;
+  list.innerHTML=auth.users.map(u=>{
+    const isMe=u.id===me.id;
+    return '<div class="admin-user"><div class="admin-user-head"><strong>'+esc(u.displayName)+'</strong>'+
+      '<span>@'+esc(u.username)+' · '+(u.role==='admin'?'admin':'teste')+' · '+(u.active===false?'desativado':'ativo')+
+      (u.profile?' · perfil ok':' · aguardando onboarding')+'</span></div>'+
+      '<details><summary>Editar / senha / convite</summary>'+
+      '<label>Nome<input type="text" data-admin-name="'+u.id+'" value="'+esc(u.displayName)+'"></label>'+
+      '<label>Nova senha inicial (deixe vazio para manter)<input type="text" data-admin-pass="'+u.id+'" placeholder="mín. 6 caracteres" autocomplete="off"></label>'+
+      '<div class="quick"><button type="button" data-admin-save="'+u.id+'">Salvar</button>'+
+      (u.role!=='admin'?'<button type="button" data-admin-invite="'+u.id+'">Gerar código de convite</button>':'')+
+      (!isMe?'<button type="button" class="danger" data-admin-toggle="'+u.id+'">'+(u.active===false?'Reativar':'Desativar')+'</button>':'')+
+      '</div><textarea class="invite-box" data-admin-invite-box="'+u.id+'" rows="3" readonly hidden aria-label="Código de convite"></textarea>'+
+      '</details></div>';
+  }).join('');
+  list.querySelectorAll('[data-admin-save]').forEach(b=>b.addEventListener('click',async()=>{
+    const u=auth.users.find(x=>x.id===b.dataset.adminSave); if(!u) return;
+    const nameEl=list.querySelector('[data-admin-name="'+u.id+'"]');
+    const passEl=list.querySelector('[data-admin-pass="'+u.id+'"]');
+    if(nameEl && nameEl.value.trim()) u.displayName=nameEl.value.trim();
+    if(passEl && passEl.value){
+      if(passEl.value.length<6){ alert('A senha precisa ter pelo menos 6 caracteres.'); return; }
+      const {salt,hash}=await hashPassword(passEl.value);
+      u.salt=salt; u.hash=hash; if(u.id!==me.id) u.mustChangePassword=true;
+    }
+    saveAuth(); renderProfile(); alert('Usuário atualizado.');
+  }));
+  list.querySelectorAll('[data-admin-invite]').forEach(b=>b.addEventListener('click',async()=>{
+    const u=auth.users.find(x=>x.id===b.dataset.adminInvite); if(!u) return;
+    const box=list.querySelector('[data-admin-invite-box="'+u.id+'"]');
+    const code=inviteCodeFor(u);
+    if(box){ box.hidden=false; box.value=code; box.select(); }
+    try{ await navigator.clipboard.writeText(code); alert('Código de convite copiado. Mande para '+u.displayName+' junto com o login @'+u.username+' e a senha inicial que você definiu.'); }
+    catch(e){ alert('Copie o código de convite da caixa abaixo e mande para '+u.displayName+'.'); }
+  }));
+  list.querySelectorAll('[data-admin-toggle]').forEach(b=>b.addEventListener('click',()=>{
+    const u=auth.users.find(x=>x.id===b.dataset.adminToggle); if(!u) return;
+    u.active = u.active===false ? true : false;
+    if(!u.active && auth.sessionUserId===u.id) auth.sessionUserId=null;
+    saveAuth(); renderAdmin();
+  }));
+}
+function wireAuth(){
+  const setup=$('#setupForm');
+  if(setup) setup.addEventListener('submit',async e=>{
+    e.preventDefault();
+    try{
+      const name=$('#setupName').value.trim()||'Hiury';
+      const username=normalizeUsername($('#setupUsername').value)||'hiury';
+      const pass=$('#setupPassword').value, pass2=$('#setupPassword2').value;
+      if(pass!==pass2) throw new Error('As senhas não conferem.');
+      const user=await createUser({displayName:name,username,password:pass,role:'admin',
+        profile:hiuryProfile(),goals:{kcal:2550,protein:185,waterMl:3300,steps:9000}});
+      // Migração: copia os registros antigos (pré-login) para a conta do Hiury, sem apagar o original.
+      try{
+        const legacy=localStorage.getItem(LEGACY_STORE_KEY);
+        if(legacy && !localStorage.getItem(userStoreKey(user.id))) localStorage.setItem(userStoreKey(user.id),legacy);
+      }catch(err){}
+      auth.sessionUserId=user.id; saveAuth(); enterApp();
+    }catch(err){ authMsg(err.message||'Não deu para criar o acesso.'); }
+  });
+  const login=$('#loginForm');
+  if(login) login.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const username=normalizeUsername($('#loginUsername').value);
+    const user=auth.users.find(u=>u.username===username);
+    if(!user){ authMsg('Usuário não encontrado neste aparelho. Se recebeu um convite, cole o código abaixo primeiro.'); return; }
+    if(user.active===false){ authMsg('Este usuário foi desativado pelo administrador.'); return; }
+    if(!(await verifyPassword(user,$('#loginPassword').value))){ authMsg('Senha incorreta.'); return; }
+    auth.sessionUserId=user.id; saveAuth(); enterApp();
+  });
+  const invite=$('#inviteForm');
+  if(invite) invite.addEventListener('submit',e=>{
+    e.preventDefault();
+    try{
+      const payload=parseInvite($('#inviteCode').value);
+      const username=normalizeUsername(payload.username);
+      if(auth.users.some(u=>u.username===username)) throw new Error('Esse usuário já existe neste aparelho. É só entrar com login e senha.');
+      auth.users.push({ id:newId(), displayName:String(payload.displayName||username).slice(0,60), username,
+        role:'user', active:true, salt:payload.salt, hash:payload.hash, profile:null, goals:null,
+        mustChangePassword:true, createdAt:new Date().toISOString() });
+      saveAuth();
+      $('#loginUsername').value=username;
+      authMsg('Convite aceito! Agora entre com a senha inicial que o Hiury te passou.',true);
+      $('#loginPassword').focus();
+    }catch(err){ authMsg(err.message||'Código de convite inválido.'); }
+  });
+  const change=$('#changeForm');
+  if(change) change.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const u=currentUser(); if(!u){ showAuth('login'); return; }
+    const pass=$('#changePassword').value, pass2=$('#changePassword2').value;
+    if(pass.length<6){ authMsg('A nova senha precisa ter pelo menos 6 caracteres.'); return; }
+    if(pass!==pass2){ authMsg('As senhas não conferem.'); return; }
+    const {salt,hash}=await hashPassword(pass);
+    u.salt=salt; u.hash=hash; u.mustChangePassword=false; saveAuth(); enterApp();
+  });
+  const ob=$('#onboardingForm');
+  if(ob) ob.addEventListener('submit',e=>{
+    e.preventDefault();
+    const u=currentUser(); if(!u){ showAuth('login'); return; }
+    const profile={
+      age:Number($('#obAge').value), heightCm:Number($('#obHeight').value),
+      weightKg:parseFloat(String($('#obWeight').value).replace(',','.')),
+      sex:$('#obSex').value, goal:$('#obGoal').value, level:$('#obLevel').value,
+      frequency:Number($('#obFreq').value), injury:$('#obInjury').value.trim().slice(0,200)
+    };
+    if(!(profile.age>=12&&profile.age<=100)||!(profile.heightCm>=120&&profile.heightCm<=230)||!(profile.weightKg>=35&&profile.weightKg<=300)){
+      authMsg('Confira idade (12–100), altura em cm (120–230) e peso em kg (35–300).'); return;
+    }
+    const name=$('#obName').value.trim(); if(name) u.displayName=name;
+    const firstTime=!u.profile;
+    u.profile=profile; u.goals=computeGoals(profile); saveAuth();
+    if(firstTime){
+      state=defaultState();
+      if(!state.weights.length) state.weights=[{date:todayISO(),kg:profile.weightKg,waist:null}];
+      saveState();
+    }
+    enterApp();
+    alert('Plano criado, '+firstName()+'! Metas: '+u.goals.kcal.toLocaleString('pt-BR')+' kcal · '+u.goals.protein+' g de proteína · '+(u.goals.waterMl/1000).toLocaleString('pt-BR')+' L de água · '+u.goals.steps.toLocaleString('pt-BR')+' passos. Ficha Upper/Lower na aba Treino e dieta na aba Dieta.');
+  });
+  const create=$('#adminCreateForm');
+  if(create) create.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const msg=$('#adminMsg');
+    try{
+      const user=await createUser({ displayName:$('#adminName').value, username:$('#adminUsername').value,
+        password:$('#adminPassword').value, role:'user', mustChangePassword:true });
+      const code=inviteCodeFor(user);
+      const box=$('#adminInviteResult');
+      if(box){ box.hidden=false; box.value='Convite para '+user.displayName+'\nLogin: @'+user.username+'\nSenha inicial: (a que você definiu — mande separada)\nCódigo: '+code; }
+      try{ await navigator.clipboard.writeText(code); }catch(err){}
+      if(msg) msg.textContent='Usuário @'+user.username+' criado. Código de convite gerado abaixo (copiado, se o aparelho permitiu).';
+      create.reset(); renderAdmin();
+    }catch(err){ if(msg) msg.textContent=err.message||'Não deu para criar o usuário.'; }
+  });
+  const back=$('#authBackToApp');
+  if(back) back.addEventListener('click',()=>enterApp());
+}
+
+function renderAll(){ GOALS=userGoals(); renderWorkout(); renderDiet(); renderWeights(); renderProfile(); renderChat(); }
+
+const APP_VERSION='v15 login + gestão de usuários de teste';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v14')) return;
+    if(sessionStorage.getItem('sw-reloaded-v15')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v14','1');
+    sessionStorage.setItem('sw-reloaded-v15','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=14',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=15',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
