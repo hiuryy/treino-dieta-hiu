@@ -119,6 +119,8 @@ function demoSVG(pattern,name){
 
 
 /* ---------- Videos reais incorporados (offline) ---------- */
+/* Arquivo de video por exercicio: nome versionado quando a midia e trocada, para furar o cache-first do SW. */
+const VIDEO_FILE = id => id === 'esteira-inclinada' ? 'esteira-real-v9' : id;
 const VIDEO_CREDIT = id =>
   id === 'cadeira-extensora'
     ? 'Vídeo incorporado no app. Fonte: Wikimedia Commons, domínio público.'
@@ -134,7 +136,7 @@ function exerciseVideo(ex){
 const videoBlobCache={};
 async function loadVideoBlob(id){
   if(videoBlobCache[id]) return videoBlobCache[id];
-  const res=await fetch('videos/'+id+'.mp4.b64');
+  const res=await fetch('videos/'+VIDEO_FILE(id)+'.mp4.b64');
   const b64=(await res.text()).trim();
   const bin=atob(b64); const bytes=new Uint8Array(bin.length);
   for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
@@ -478,18 +480,18 @@ if(window.matchMedia('(display-mode: standalone)').matches){ $('#installStatus')
 function renderAll(){ renderWorkout(); renderDiet(); renderWeights(); }
 renderAll();
 
-const APP_VERSION='v8 premium';
+const APP_VERSION='v9 premium';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v8')) return;
+    if(sessionStorage.getItem('sw-reloaded-v9')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v8','1');
+    sessionStorage.setItem('sw-reloaded-v9','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=8',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=9',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{

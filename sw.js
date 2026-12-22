@@ -1,6 +1,6 @@
 'use strict';
-/* Service worker v8: atualizacao agressiva. Shell network-first (cache so offline), videos cache-first. */
-const CACHE = 'treino-dieta-hiu-v8';
+/* Service worker v9: atualizacao agressiva. Shell network-first (cache so offline), videos cache-first. */
+const CACHE = 'treino-dieta-hiu-v9';
 const SHELL = [
   './',
   'index.html',
@@ -35,7 +35,7 @@ const VIDEOS = [
   'videos/mesa-flexora.mp4.b64',
   'videos/cadeira-abdutora.mp4.b64',
   'videos/panturrilha-sentado.mp4.b64',
-  'videos/esteira-inclinada.mp4.b64',
+  'videos/esteira-real-v9.mp4.b64',
 ];
 
 self.addEventListener('install', event => {
@@ -87,7 +87,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Videos e icones: cache-first (offline na academia), atualiza em segundo plano.
+  // Videos e icones: cache-first (offline na academia). Midia trocada DEVE ganhar nome versionado novo (ex.: esteira-real-v9), senao o cache-first serve o arquivo antigo.
   event.respondWith(
     caches.match(request, { ignoreSearch: true }).then(cached => {
       const network = fetch(request).then(response => {
