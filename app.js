@@ -170,7 +170,7 @@ function markDone(){
   state.queue.history.push({dayId:day.id,title:day.title,date:todayISO(),completedAt:now.toISOString()});
   state.queue.nextIndex=(state.queue.nextIndex+1)%DAYS.length;
   selectedDay=nextDay().id;
-  queueNotice='✅ '+day.title+' marcado como feito. Próximo da fila: '+nextDay().title+'.';
+  queueNotice='Feito: '+day.title+'. Próximo: '+nextDay().title+'.';
   saveState(); renderWorkout(); window.scrollTo({top:0,behavior:'smooth'});
   if(navigator.vibrate) navigator.vibrate([80,40,80]);
 }
@@ -180,7 +180,7 @@ function postpone(){
     state.queue.postponements.push({dayId:day.id,title:day.title,date:date,at:new Date().toISOString()});
   }
   selectedDay=day.id;
-  queueNotice='⏭️ Não foi hoje, sem problema: '+day.title+' continua sendo o próximo treino, para amanhã ou para o próximo dia que você treinar — sábado e domingo também valem. Nenhum treino se perde.';
+  queueNotice='Sem problema: '+day.title+' continua sendo o próximo treino.';
   saveState(); renderWorkout(); window.scrollTo({top:0,behavior:'smooth'});
 }
 function undoDone(){
@@ -271,16 +271,16 @@ function calendarHtml(){
   }
   const monthHols=holidaysOfYear(year).filter(h=>Number(h.date.slice(5,7))===month+1);
   const listHtml=monthHols.length?monthHols.map(h=>'<div class="hol-line"><strong>'+h.date.slice(8,10)+'/'+h.date.slice(5,7)+'</strong> '+h.name+' <span class="muted">· '+h.scope+'</span></div>').join(''):'<p class="muted">Nenhum feriado neste mês.</p>';
-  return '<div class="card"><h2>📅 Calendário e feriados</h2>'+
-    '<p class="muted">Feriados <strong>nacionais</strong>, de <strong>Pernambuco (PE)</strong> e do <strong>Recife</strong>, embutidos no app e calculados para qualquer ano — funciona offline. Carnaval, Cinzas e Corpus Christi aparecem como <strong>ponto facultativo</strong> (não são feriado nacional nem do Recife; a folga depende da empresa/órgão). <strong>Feriado não bloqueia treino:</strong> a fila continua valendo, você decide se treina.</p>'+
+  return '<details class="panel-fold"><summary><span>Calendário</span><small>feriados BR · PE · Recife</small></summary><div class="fold-body">'+
+    ''+
     '<div class="cal-nav"><button type="button" class="btn-ghost" data-cal-prev>‹ Mês anterior</button><strong class="cal-title">'+monthName+'</strong><button type="button" class="btn-ghost" data-cal-next>Próximo mês ›</button></div>'+
     '<div class="cal-grid">'+heads+cells+'</div>'+
-    '<h3 style="margin:16px 0 6px">Feriados do mês</h3>'+listHtml+'</div>';
+    '<h3 class="fold-h">Feriados do mês</h3>'+listHtml+'</div></details>';
 }
 function wireCalendar(){
   const prev=document.querySelector('[data-cal-prev]'), next=document.querySelector('[data-cal-next]');
-  if(prev) prev.addEventListener('click',()=>{ calCursor.month--; if(calCursor.month<0){calCursor.month=11;calCursor.year--;} renderWorkout(); });
-  if(next) next.addEventListener('click',()=>{ calCursor.month++; if(calCursor.month>11){calCursor.month=0;calCursor.year++;} renderWorkout(); });
+  if(prev) prev.addEventListener('click',()=>{ window._calOpen=true; calCursor.month--; if(calCursor.month<0){calCursor.month=11;calCursor.year--;} renderWorkout(); });
+  if(next) next.addEventListener('click',()=>{ window._calOpen=true; calCursor.month++; if(calCursor.month>11){calCursor.month=0;calCursor.year++;} renderWorkout(); });
 }
 function weekHtml(){
   const now=new Date(); const monday=new Date(now.getFullYear(),now.getMonth(),now.getDate());
@@ -299,21 +299,21 @@ function weekHtml(){
     return '<div class="week-day'+(iso===todayISO()?' today':'')+(hols.length?' holiday':'')+'"><strong>'+name+' '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+(iso===todayISO()?' · hoje':'')+'</strong>'+inner+'</div>';
   }).join('');
   const order=queueOrder().map((d,i)=>'<span class="'+(i===0?'next':'')+'">'+(i===0?'▶ próximo: ':'depois: ')+d.title+'</span>').join('');
-  return '<div class="card"><h2>Sua semana (seg a dom)</h2>'+
-    '<p class="muted">Sem dia fixo: você treina no dia que conseguir — <strong>sábado e domingo também valem</strong>. A fila anda só quando você marca “feito”; se não foi hoje, o mesmo treino fica para o próximo dia e nenhum se perde.</p>'+
+  return '<details class="panel-fold"><summary><span>Sua semana</span><small>seg a dom · feriados</small></summary><div class="fold-body">'+
+    ''+
     '<div class="week-grid">'+cells+'</div>'+
     '<h3 style="margin:16px 0 0">Ordem projetada da fila</h3><div class="queue-order">'+order+'</div>'+
-    '<p class="muted">É projeção, não compromisso com dia da semana: a ordem anda conforme você marca feito.</p></div>';
+    '</div></details>';
 }
 function queueActionsHtml(){
   const day=nextDay(); const last=state.queue.history[state.queue.history.length-1];
   const viewingOther=selectedDay!==day.id;
-  return '<div class="card queue-actions"><h2>▶ Próximo treino: '+day.title+'</h2>'+
-    '<p class="muted" style="margin:0">'+day.focus+'. Faça quando conseguir, em qualquer dia da semana. Terminou (com aquecimento no início e esteira 15–20 min no final)? Marca feito e a fila avança sozinha.</p>'+
+  return '<div class="queue-actions">'+
+    ''+
     (queueNotice?'<p class="cue" style="margin:0">'+queueNotice+'</p>':'')+
     (viewingOther?'<p class="cue" style="margin:0">Você está só <strong>vendo</strong> outro treino da fila. O próximo continua sendo <strong>'+day.title+'</strong>.</p>':'')+
-    '<div class="row"><button type="button" class="btn-done" data-queue-done>✅ Marcar '+day.title+' como feito</button>'+
-    '<button type="button" class="btn-postpone" data-queue-postpone>⏭️ Não foi hoje / deixar para amanhã</button></div>'+
+    '<div class="row"><button type="button" class="btn-done" data-queue-done>Concluir treino</button>'+
+    '<button type="button" class="btn-postpone" data-queue-postpone>Não foi hoje</button></div>'+
     '<div class="row">'+(last?'<button type="button" class="btn-ghost" data-queue-undo>↩️ Desfazer última conclusão ('+last.title+')</button>':'')+
     (viewingOther?'<button type="button" class="btn-ghost" data-queue-make-next="'+selectedDay+'">🔀 Fazer o treino que estou vendo ser o próximo</button>':'')+'</div></div>';
 }
@@ -331,8 +331,11 @@ function renderWorkout(){
   renderDays();
   const day=DAYS.find(d=>d.id===selectedDay);
   const isNext=nextDay().id===selectedDay;
-  $('#todayTitle').textContent=(isNext?'Próximo treino: ':'Vendo: ')+day.title;
-  $('#todayHint').textContent=day.focus+'. Fila Upper/Lower sem dia fixo (vale seg a dom, inclusive sábado e domingo): marcou feito, avança; não foi hoje, o mesmo treino fica para o próximo dia. Todo treino começa com aquecimento e termina com esteira 15–20 min.';
+  $('#todayTitle').textContent=day.title;
+  $('#todayHint').textContent=day.focus+' · aquecimento no início, esteira 15–20 min no fim.';
+  const _now=new Date(),_mon=new Date(_now.getFullYear(),_now.getMonth(),_now.getDate()-((_now.getDay()+6)%7));
+  const _done=state.queue.history.filter(h=>h.date>=isoOf(_mon)).length;
+  const _ring=$('#weekRing'); if(_ring){_ring.style.setProperty('--p',Math.min(100,_done/4*100)); $('#weekRingValue').textContent=Math.min(_done,4)+'/4';}
   const date=todayISO();
   const ds=dayState(date); const warm=WARMUPS[day.id];
   const warmKey=i=>day.id+':'+i;
@@ -473,18 +476,18 @@ if(window.matchMedia('(display-mode: standalone)').matches){ $('#installStatus')
 function renderAll(){ renderWorkout(); renderDiet(); renderWeights(); }
 renderAll();
 
-const APP_VERSION='v6 \u00b7 fila de treinos';
+const APP_VERSION='v7 premium';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v6')) return;
+    if(sessionStorage.getItem('sw-reloaded-v7')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v6','1');
+    sessionStorage.setItem('sw-reloaded-v7','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=5',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=7',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{
