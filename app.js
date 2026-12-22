@@ -1,15 +1,15 @@
 'use strict';
 /* Treino e Dieta do Hiu - PWA standalone, dados locais (localStorage). */
 
-/* ---------- Contas locais, login e gestão (v16) ----------
+/* ---------- Contas locais, login e gestão (v17) ----------
    Honestidade de arquitetura: as contas vivem NESTE aparelho/navegador
    (localStorage), sem servidor de contas. A senha nunca é guardada em texto
    puro: só salt + hash PBKDF2-SHA256. Para um amigo testar no celular DELE,
    o admin cadastra o amigo já com idade, altura, peso e foco, e gera um
    LINK de convite clicável (contém login, nome, perfil, metas, salt e hash
    da senha inicial — nunca a senha) para mandar por WhatsApp; o amigo abre
-   o link e só entra com login e senha inicial, troca a senha e já cai no
-   plano pronto (pode editar o perfil depois). Códigos TREINO1. antigos
+   o link e só entra com login e senha inicial e já cai no plano pronto
+   (a troca da senha inicial é pedida, mas pode ser adiada; pode editar o perfil depois). Códigos TREINO1. antigos
    continuam aceitos na tela de login. Os dados de
    cada usuário ficam isolados numa chave própria do localStorage e NÃO
    sincronizam entre aparelhos: sincronização de verdade exige backend com
@@ -26,6 +26,7 @@ function loadAuth(){
   return { users:[], sessionUserId:null };
 }
 let auth = loadAuth();
+let passwordPromptDeferred=false; // adiar a troca da senha inicial nesta sessão não prende o usuário
 function saveAuth(){ try{ localStorage.setItem(AUTH_KEY, JSON.stringify(auth)); }catch(e){} }
 function currentUser(){ return auth.users.find(u => u.id === auth.sessionUserId && u.active !== false) || null; }
 function normalizeUsername(s){ return String(s||'').trim().toLowerCase().replace(/[^a-z0-9._-]/g,''); }
@@ -92,7 +93,7 @@ function inviteMessageFor(user, password){
   return 'Oi, ' + String(user.displayName).split(' ')[0] + '! Te cadastrei no app de treino. Abre este link:\n' +
     inviteLinkFor(user) + '\nLogin: ' + user.username +
     (password ? '\nSenha inicial: ' + password : '\nSenha inicial: a que eu te passar') +
-    '\nÉ só entrar com login e senha — teu plano já está pronto. No primeiro acesso você troca a senha.';
+    '\nÉ só entrar com login e senha — teu plano já está pronto. O app vai pedir para você trocar a senha inicial, mas dá para fazer depois.';
 }
 function sanitizeProfile(p){
   if(!p || typeof p!=='object') return null;
@@ -947,7 +948,7 @@ handleInviteFromUrl();
 
 
 
-/* ---------- Login, onboarding e gestão de usuários (v16) ---------- */
+/* ---------- Login, onboarding e gestão de usuários (v17) ---------- */
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function authMsg(text, ok){
   const el=$('#authMsg'); if(!el) return;
@@ -960,6 +961,14 @@ function showAuth(view){
     const el=$('#auth-'+v); if(el) el.hidden = v!==view;
   });
   authMsg('');
+  if(view==='change'){
+    const u=currentUser();
+    const title=$('#changeTitle'), hint=$('#changeHint');
+    if(title) title.textContent=u&&u.mustChangePassword?'Troque sua senha inicial':'Trocar senha';
+    if(hint) hint.textContent=u&&u.mustChangePassword
+      ? 'Por segurança, defina uma senha sua. Não é obrigatório agora: você pode continuar sem trocar e fazer isso depois em Perfil → Trocar senha.'
+      : 'Defina uma nova senha para a sua conta neste aparelho.';
+  }
 }
 function hideAuth(){
   const overlay=$('#authOverlay'); if(overlay) overlay.hidden=true;
@@ -968,7 +977,7 @@ function hideAuth(){
 function enterApp(){
   const u=currentUser();
   if(!u){ showAuth(auth.users.length?'login':'setup'); return; }
-  if(u.mustChangePassword){ showAuth('change'); return; }
+  if(u.mustChangePassword && !passwordPromptDeferred){ showAuth('change'); return; }
   if(!u.profile){ showAuth('onboarding'); prefillOnboarding(); return; }
   GOALS=userGoals();
   state=loadState();
@@ -978,6 +987,7 @@ function enterApp(){
   renderAll();
 }
 function logout(){
+  passwordPromptDeferred=false;
   auth.sessionUserId=null; saveAuth();
   state=ensureQueue({sets:{},days:{},weights:[]});
   showAuth('login');
@@ -1056,8 +1066,9 @@ function renderProfile(){
     '<li>Metas: ~'+g.kcal.toLocaleString('pt-BR')+' kcal/dia, '+g.protein+' g de proteína, '+(g.waterMl/1000).toLocaleString('pt-BR')+' L de água, '+g.steps.toLocaleString('pt-BR')+' passos.</li>'+
     '<li>Ficha Upper/Lower em fila (Upper A → Lower A → Upper B → Lower B), aquecimento no início e esteira 15–20 min no fim'+(p&&p.level==='iniciante'?' · séries reduzidas por ser iniciante':'')+(p&&p.level==='avancado'?' · séries extras por ser avançado':'')+'.</li>'+
     '<li>Se em 2–3 semanas a média de peso/cintura não andar na direção do objetivo, ajuste ~150 kcal e reavalie.</li></ul>'+
+    (u.mustChangePassword?'<p class="muted" style="font-size:.85rem">🔐 Você ainda está com a senha inicial. Quando quiser, toque em “Trocar senha inicial agora” — não é obrigatório para usar o app.</p>':'')+
     '<div class="quick"><button type="button" id="editProfileBtn">Editar perfil e metas</button>'+
-    '<button type="button" id="changePassBtn">Trocar senha</button>'+
+    '<button type="button" id="changePassBtn">'+(u.mustChangePassword?'Trocar senha inicial agora':'Trocar senha')+'</button>'+
     '<button type="button" id="logoutBtn" class="danger">Sair</button></div>'+
     '<p class="muted" style="font-size:.85rem">Conta e dados ficam neste aparelho/navegador. Outro celular = outra cópia (sem sincronização nesta fase de teste).</p>';
   const ep=$('#editProfileBtn'); if(ep) ep.addEventListener('click',()=>{ showAuth('onboarding'); prefillOnboarding(); });
@@ -1166,6 +1177,7 @@ function wireAuth(){
     if(!user){ authMsg('Usuário não encontrado neste aparelho. Se recebeu um convite, abra o link que o Hiury te mandou.'); return; }
     if(user.active===false){ authMsg('Este usuário foi desativado pelo administrador.'); return; }
     if(!(await verifyPassword(user,$('#loginPassword').value))){ authMsg('Senha incorreta.'); return; }
+    passwordPromptDeferred=false;
     auth.sessionUserId=user.id; saveAuth(); enterApp();
   });
   const invite=$('#inviteForm');
@@ -1187,7 +1199,21 @@ function wireAuth(){
     if(pass.length<6){ authMsg('A nova senha precisa ter pelo menos 6 caracteres.'); return; }
     if(pass!==pass2){ authMsg('As senhas não conferem.'); return; }
     const {salt,hash}=await hashPassword(pass);
-    u.salt=salt; u.hash=hash; u.mustChangePassword=false; saveAuth(); enterApp();
+    u.salt=salt; u.hash=hash; u.mustChangePassword=false; passwordPromptDeferred=false; saveAuth(); enterApp();
+  });
+  const changeLater=$('#changeLaterBtn');
+  if(changeLater) changeLater.addEventListener('click',()=>{
+    // Adiar não apaga o pedido: mustChangePassword continua true e o Perfil lembra.
+    passwordPromptDeferred=true;
+    enterApp();
+  });
+  const changeBackLogin=$('#changeBackLoginBtn');
+  if(changeBackLogin) changeBackLogin.addEventListener('click',()=>{
+    const u=currentUser();
+    logout();
+    showAuth('login');
+    const lu=$('#loginUsername'); if(lu&&u) lu.value=u.username;
+    const lp=$('#loginPassword'); if(lp) lp.focus();
   });
   const ob=$('#onboardingForm');
   if(ob) ob.addEventListener('submit',e=>{
@@ -1245,18 +1271,18 @@ function wireAuth(){
 
 function renderAll(){ GOALS=userGoals(); renderWorkout(); renderDiet(); renderWeights(); renderProfile(); renderChat(); }
 
-const APP_VERSION='v16 gestão completa + link de convite';
+const APP_VERSION='v17 troca de senha opcional';
 if('serviceWorker' in navigator){
   let refreshing=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(refreshing) return;
-    if(sessionStorage.getItem('sw-reloaded-v16')) return;
+    if(sessionStorage.getItem('sw-reloaded-v17')) return;
     refreshing=true;
-    sessionStorage.setItem('sw-reloaded-v16','1');
+    sessionStorage.setItem('sw-reloaded-v17','1');
     window.location.reload();
   });
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=16',{updateViaCache:'none'})
+    navigator.serviceWorker.register('sw.js?v=17',{updateViaCache:'none'})
       .then(reg=>{
         reg.update().catch(()=>{});
         reg.addEventListener('updatefound',()=>{

@@ -72,3 +72,8 @@ Os vídeos são MP4 comprimidos (640px, sem áudio) codificados em base64 (`vide
 - O convite vira **link clicável** (`#convite=TREINO2.…`) com mensagem pronta para o WhatsApp (link + login + senha inicial). O amigo abre o link e só entra com login e senha, troca a senha e já cai no plano pronto — sem onboarding. Ele pode editar perfil/metas depois em Perfil → Editar perfil e metas.
 - Editar um usuário na gestão também permite corrigir idade/altura/peso/foco e gerar novo link com os dados atualizados; reabrir o link no aparelho do amigo preserva a senha já trocada e os registros.
 - Códigos `TREINO1.` da v15 continuam aceitos colando na tela de login.
+
+## v17 — troca da senha inicial opcional (não prende)
+
+- Ao entrar com senha inicial, o app pede a troca, mas com saída: **Trocar agora**, **Agora não — continuar sem trocar** (entra no app normalmente) e **Voltar ao login**.
+- Adiar não cancela o pedido: fica um lembrete discreto em Perfil, com botão **Trocar senha inicial agora**; no próximo login o pedido reaparece, sempre adiável.
