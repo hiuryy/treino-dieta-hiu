@@ -1,6 +1,6 @@
 'use strict';
 /* Service worker: cache offline do app shell (sem rede externa). */
-const CACHE = 'treino-dieta-hiu-v2';
+const CACHE = 'treino-dieta-hiu-v3';
 const SHELL = [
   './',
   'index.html',

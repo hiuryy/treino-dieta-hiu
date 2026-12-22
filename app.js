@@ -34,10 +34,34 @@ const DAYS = [
     { id:'hip-thrust', name:'Hip thrust com barra (elevação pélvica)', sets:3, reps:'10', rest:120, pattern:'hipthrust', cue:'Queixo recolhido e aperto de glúteo por 1 segundo no topo.', steps:['Costas apoiadas no banco, barra sobre o quadril com proteção.','Empurre pelos calcanhares até o tronco alinhar com as coxas.','Desça controlando sem relaxar totalmente embaixo.'], alt:'Elevação pélvica na máquina ou ponte de glúteo.' },
     { id:'mesa-flexora', name:'Mesa flexora', sets:3, reps:'12', rest:75, pattern:'legcurl', cue:'Quadril colado no banco; sem levantar o bumbum.', steps:['Ajuste o rolo logo acima dos calcanhares.','Flexione os joelhos trazendo o rolo em direção ao glúteo.','Volte devagar até quase estender.'], alt:'Cadeira flexora ou flexora em pé.' },
     { id:'cadeira-abdutora', name:'Cadeira abdutora', sets:2, reps:'15', rest:60, pattern:'abduction', cue:'Tronco levemente inclinado à frente aumenta o trabalho do glúteo.', steps:['Sente com as costas apoiadas e pés nos suportes.','Abra as pernas empurrando os joelhos para fora.','Volte devagar sem deixar o peso bater.'], alt:'Abdução no cabo ou com mini-band.' },
-    { id:'panturrilha-sentado', name:'Panturrilha sentado', sets:3, reps:'15', rest:60, pattern:'calf', cue:'Pausa embaixo alongando e em cima apertando.', steps:['Joelhos sob a almofada, pontas dos pés no apoio.','Desça os calcanhares até alongar.','Suba o máximo e segure 1 segundo.'], alt:'Panturrilha em pé ou no leg press.' },
-    { id:'esteira-inclinada', name:'Esteira inclinada', sets:1, reps:'20 min', rest:0, pattern:'walk', cue:'Inclinação 8–12%, velocidade que deixe falar frases curtas.', steps:['Aqueça 2 minutos no plano.','Suba a inclinação e caminhe sem se segurar no painel.','Registre o tempo no campo de repetições ao terminar.'], alt:'Bike ergométrica ou elíptico por 20 minutos.' }
+    { id:'panturrilha-sentado', name:'Panturrilha sentado', sets:3, reps:'15', rest:60, pattern:'calf', cue:'Pausa embaixo alongando e em cima apertando.', steps:['Joelhos sob a almofada, pontas dos pés no apoio.','Desça os calcanhares até alongar.','Suba o máximo e segure 1 segundo.'], alt:'Panturrilha em pé ou no leg press.' }
   ]}
 ];
+
+/* Aquecimento específico do dia (sempre o primeiro bloco) + cardio final fixo. */
+const WARMUPS = {
+  seg:{title:'Aquecimento · membros superiores (peito, costas e ombros)', items:[
+    'Geral leve: 3–5 min de esteira ou bike em ritmo leve (dá pra conversar), sem inclinação alta.',
+    'Mobilidade de ombro: círculos de braço 10x para cada lado + rotação externa com elástico/cabo leve 2×12.',
+    'Ativação das costas: face pull leve ou remada no cabo bem leve 2×12, apertando as escápulas.',
+    'Série de aquecimento do supino reto: 1×12 só com a barra, 1×8 com ~50% da carga de trabalho e 1×4 com ~70%, descansando 60s entre elas.']},
+  ter:{title:'Aquecimento · membros inferiores (quadríceps)', items:[
+    'Geral leve: 3–5 min de esteira ou bike em ritmo leve (dá pra conversar).',
+    'Mobilidade: agachamento só com peso do corpo 2×10 descendo até onde for confortável + mobilidade de tornozelo encostando o joelho na parede 8x por lado.',
+    'Ativação: cadeira extensora bem leve 1×15 ou ponte de glúteo 2×12.',
+    'Série de aquecimento do agachamento livre: 1×10 só com a barra, 1×6 com ~50% da carga de trabalho e 1×3 com ~70%, descansando 60–90s entre elas.']},
+  qui:{title:'Aquecimento · membros superiores (volume)', items:[
+    'Geral leve: 3–5 min de esteira ou bike em ritmo leve (dá pra conversar), sem inclinação alta.',
+    'Mobilidade de ombro: círculos de braço 10x para cada lado + rotação externa com elástico/cabo leve 2×12.',
+    'Ativação: crucifixo na máquina bem leve 1×15 + elevação lateral com halteres leves 1×12.',
+    'Série de aquecimento do supino inclinado: 1×12 com halteres bem leves, 1×8 com ~50% da carga de trabalho e 1×4 com ~70%, descansando 60s entre elas.']},
+  sex:{title:'Aquecimento · glúteos e posterior', items:[
+    'Geral leve: 3–5 min de esteira ou bike em ritmo leve (dá pra conversar).',
+    'Mobilidade de quadril: 90/90 sentado 6x por lado + agachamento com peso do corpo 1×10.',
+    'Ativação de glúteo: ponte de glúteo 2×12 apertando 1s no topo + abdução com mini-band ou cadeira abdutora leve 1×15.',
+    'Série de aquecimento do terra romeno: 1×10 só com a barra, 1×6 com ~50% da carga de trabalho e 1×3 com ~70%, descansando 60–90s entre elas.']}
+};
+const CARDIO = { id:'esteira-inclinada', name:'Cardio final · Esteira 15–20 min (regra: todo treino)' };
 
 const MEALS = [
   { id:'cafe', name:'Café da manhã', desc:'Ex.: 3 ovos mexidos + 2 fatias de pão integral ou tapioca + fruta + café.', kcal:600, protein:38 },
@@ -55,7 +79,7 @@ function loadState(){
 }
 let state=loadState();
 function saveState(){ try{ localStorage.setItem(STORE_KEY,JSON.stringify(state)); }catch(e){} }
-function dayState(date){ if(!state.days[date]) state.days[date]={meals:{},waterMl:0,steps:0}; return state.days[date]; }
+function dayState(date){ if(!state.days[date]) state.days[date]={meals:{},waterMl:0,steps:0}; const d=state.days[date]; if(!d.meals)d.meals={}; if(!d.warmup)d.warmup={}; if(d.cardioDone===undefined)d.cardioDone=false; if(d.cardioMin===undefined)d.cardioMin=''; return d; }
 
 /* ---------- Demonstracoes animadas proprias (SVG) ---------- */
 function demoSVG(pattern,name){
@@ -138,9 +162,23 @@ function renderWorkout(){
   const day=DAYS.find(d=>d.id===selectedDay);
   const isToday=weekdayToDay[new Date().getDay()]===selectedDay;
   $('#todayTitle').textContent=(isToday?'Hoje: ':'')+day.title;
-  $('#todayHint').textContent=day.focus+'. Toque em um exercício para ver a execução e registrar as séries.';
+  $('#todayHint').textContent=day.focus+'. Upper/Lower 4x/semana: cada grupo 2x por semana com recuperação entre os dias — melhor para a sua recomposição do que corpo todo todo dia. Todo treino começa com aquecimento e termina com esteira 15–20 min.';
   const date=todayISO();
-  $('#workout').innerHTML=day.exercises.map((ex,idx)=>{
+  const ds=dayState(date); const warm=WARMUPS[day.id];
+  const warmKey=i=>day.id+':'+i;
+  const warmupHtml='<details class="exercise" open><summary><div><h3>🔥 '+warm.title+'</h3><div class="meta">5–8 min · sempre antes de tudo</div></div><span class="badge">Comece aqui</span></summary>'+
+    '<div class="exercise-body">'+exerciseVideo({id:'esteira-inclinada',name:'Aquecimento geral leve na esteira'})+
+    '<p class="cue"><strong>Regra:</strong> nenhum treino começa direto na carga. Faça na ordem e marque cada item.</p>'+
+    warm.items.map((item,i)=>'<label class="meal"><input type="checkbox" data-warmup="'+i+'" '+(ds.warmup[warmKey(i)]?'checked':'')+'><span><p>'+item+'</p></span></label>').join('')+
+    '</div></details>';
+  const cardioHtml='<details class="exercise"><summary><div><h3>🏃 '+CARDIO.name+'</h3><div class="meta">Sempre no final · 15–20 min</div></div><span class="badge">Fechar o treino</span></summary>'+
+    '<div class="exercise-body">'+exerciseVideo(CARDIO)+
+    '<ol class="steps"><li>Primeiros 2 min: plano ou inclinação baixa, velocidade confortável (ex.: 4,5–5,5 km/h).</li><li>Depois suba a inclinação para 8–12% e ajuste a velocidade para esforço moderado: dá pra falar frases curtas, sem se segurar no painel.</li><li>Complete 15–20 min no total. Nos dias de perna (ter/sex), se a perna estiver muito pesada, baixe a inclinação para 5–8% — mas não pule o cardio.</li><li>Último 1 min: reduza inclinação e velocidade para desacelerar.</li></ol>'+
+    '<p class="cue"><strong>Regra do Hiu:</strong> cardio na esteira no final de TODO treino, 15–20 min. É parte do treino, não opcional.</p>'+
+    '<label class="meal"><input type="checkbox" data-cardio-done '+(ds.cardioDone?'checked':'')+'><span><h3>Cardio feito</h3><p>Marque ao terminar e registre os minutos.</p></span></label>'+
+    '<div class="set-row"><strong>Min</strong><label>Minutos feitos<input type="number" min="0" max="120" inputmode="numeric" data-cardio-min value="'+(ds.cardioMin||'')+'" placeholder="15–20"></label><span></span><span></span></div>'+
+    '</div></details>';
+  $('#workout').innerHTML=warmupHtml+day.exercises.map((ex,idx)=>{
     const prev=previousLoad(ex.id);
     const rows=Array.from({length:ex.sets},(_,i)=>{
       const key=date+'|'+ex.id+'|'+i; const v=state.sets[key]||{};
@@ -149,7 +187,7 @@ function renderWorkout(){
         '<label>Reps<input type="text" inputmode="numeric" data-set="'+key+'" data-field="reps" value="'+(v.reps||'')+'" placeholder="'+ex.reps+'"></label>'+
         '<input type="checkbox" aria-label="Série feita" data-set="'+key+'" data-field="done" '+(v.done?'checked':'')+'></div>';
     }).join('');
-    return '<details class="exercise" '+(idx===0?'open':'')+'><summary><div><h3>'+(idx+1)+'. '+ex.name+'</h3><div class="meta">'+ex.sets+' séries × '+ex.reps+(ex.rest?' · descanso '+ex.rest+'s':'')+'</div></div><span class="badge">Ver execução</span></summary>'+
+    return '<details class="exercise"><summary><div><h3>'+(idx+1)+'. '+ex.name+'</h3><div class="meta">'+ex.sets+' séries × '+ex.reps+(ex.rest?' · descanso '+ex.rest+'s':'')+'</div></div><span class="badge">Ver execução</span></summary>'+
       '<div class="exercise-body">'+exerciseVideo(ex)+
       '<ol class="steps">'+ex.steps.map(s=>'<li>'+s+'</li>').join('')+'</ol>'+
       '<p class="cue"><strong>Dica:</strong> '+ex.cue+'</p><p class="muted"><strong>Se estiver ocupado:</strong> '+ex.alt+'</p>'+
@@ -157,7 +195,10 @@ function renderWorkout(){
       '<div class="sets">'+rows+'</div>'+
       (ex.rest?'<div class="quick"><button type="button" data-start-rest="'+ex.rest+'">Iniciar descanso de '+ex.rest+'s</button></div>':'')+
       '</div></details>';
-  }).join('');
+  }).join('')+cardioHtml;
+  document.querySelectorAll('[data-warmup]').forEach(c=>c.addEventListener('change',()=>{ dayState(date).warmup[day.id+':'+c.dataset.warmup]=c.checked; saveState(); }));
+  const cardioDoneEl=document.querySelector('[data-cardio-done]'); if(cardioDoneEl) cardioDoneEl.addEventListener('change',()=>{ dayState(date).cardioDone=cardioDoneEl.checked; saveState(); });
+  const cardioMinEl=document.querySelector('[data-cardio-min]'); if(cardioMinEl) cardioMinEl.addEventListener('change',()=>{ dayState(date).cardioMin=cardioMinEl.value; saveState(); });
   document.querySelectorAll('[data-set]').forEach(inp=>{
     inp.addEventListener('change',()=>{
       const key=inp.dataset.set, field=inp.dataset.field;
